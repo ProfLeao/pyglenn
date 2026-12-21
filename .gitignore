@@ -23,6 +23,9 @@ docs/build/
 docs/source/audit/
 docs/source/examples/
 
+# JOSS paper PDF (generated locally, not tracked)
+docs/paper_JOSS/paper.pdf
+
 # Tool caches
 .mypy_cache/
 .pytest_cache/
