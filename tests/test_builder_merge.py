@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from pyglenn import ThermochemicalCalculator, ThermoDBBuilder
+from pyglenn import ThermochemicalCalculator, ThermoDBBuilder, ThermoDBQuery
 from pyglenn.cli import cmd_build
 
 # ---------------------------------------------------------------------------
@@ -352,3 +352,81 @@ def test_incompatible_fixed_width_fields(
     lines[row] = lines[row][:start] + value + lines[row][start + len(value) :]
     with pytest.raises(ValueError, match=f'line {3 + row}'):
         _build(tmp_path, ['\n'.join(lines)], merge_duplicates=True)
+
+
+def test_phase_schema_migration_is_explicit_and_atomic(tmp_path: Path) -> None:
+    path = tmp_path / 'legacy.db'
+    conn = sqlite3.connect(path)
+    conn.execute('CREATE TABLE species(id INTEGER PRIMARY KEY)')
+    conn.execute('INSERT INTO species VALUES(12)')
+    conn.execute('CREATE VIEW phase_records AS SELECT id FROM species')
+    conn.commit()
+    conn.close()
+    query = ThermoDBQuery(str(path))
+    assert query.connect(auto_migrate=False)
+    try:
+        assert query.conn is not None
+        sql = query.conn.execute
+        with pytest.raises(sqlite3.OperationalError):
+            query.migrate_phase_schema()
+        assert (
+            sql("SELECT name FROM sqlite_master WHERE name='phase_schema'").fetchone()
+            is None
+        )
+        sql('DROP VIEW phase_records')
+        query.migrate_phase_schema()
+        query.migrate_phase_schema()
+        assert sql('SELECT version FROM phase_schema').fetchone()[0] == 1
+        assert sql('SELECT id FROM species').fetchone()[0] == 12
+        assert sql('SELECT COUNT(*) FROM phase_records').fetchone()[0] == 0
+    finally:
+        query.close()
+
+
+def test_phase_provenance_and_links_survive_reimport() -> None:
+    source = resources.files('pyglenn.data') / 'thermo.inp'
+    builder = ThermoDBBuilder(str(source), ':memory:')
+    builder.connect()
+    try:
+        builder.create_tables()
+        assert builder.conn is not None
+        sql = builder.conn.execute
+        builder.parse_and_load(merge_duplicates=True)
+        rows = sql(
+            'SELECT id,dataset,source_line FROM phase_records ORDER BY id'
+        ).fetchall()
+        assert len(rows) == 2085
+        assert sql(
+            'SELECT COUNT(*) FROM phase_records WHERE species_id IS NULL'
+        ).fetchone() == (39,)
+        assert sql('SELECT COUNT(interval_id) FROM phase_intervals').fetchone() == (
+            3795,
+        )
+        assert sql(
+            "SELECT COUNT(*) FROM phase_transitions WHERE kind='first_order'"
+        ).fetchone() == (24,)
+        cr = sql(
+            'SELECT id,raw_record FROM phase_records '
+            "WHERE name='Cr(cr)' ORDER BY source_line"
+        ).fetchall()
+        assert (
+            len(cr) == 2 and 'Below lambda' in cr[0][1] and 'Above lambda' in cr[1][1]
+        )
+        sql(
+            "INSERT INTO coefficient_covariances VALUES (?,1,'test','a3','1','[[0]]')",
+            (cr[0][0],),
+        )
+        builder.conn.commit()
+        builder.parse_and_load(merge_duplicates=True)
+        assert (
+            sql(
+                'SELECT id,dataset,source_line FROM phase_records ORDER BY id'
+            ).fetchall()
+            == rows
+        )
+        assert sql('SELECT record_id FROM coefficient_covariances').fetchone() == (
+            cr[0][0],
+        )
+        assert sql('PRAGMA foreign_key_check').fetchall() == []
+    finally:
+        builder.close()

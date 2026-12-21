@@ -14,6 +14,7 @@ Records 3–5 repeat for each temperature interval.
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import math
 import re
@@ -27,12 +28,46 @@ from .database import (
     GAS_CONSTANT_REF_SOURCE_KEY,
     GAS_CONSTANT_REF_VALUE,
     R_GLENN_SOURCE,
+    _migrate_phase_schema,
 )
 
 logger = logging.getLogger(__name__)
 
 # Regex: match FORTRAN double-precision scientific notation (e.g. 1.234567890D+05)
 _FORTRAN_D_RE = re.compile(r'\d\.\d{0,9}D[+\-]\d{1,2}', re.IGNORECASE)
+
+
+# Evidence applies only to this LF-normalized release of thermo.inp.
+# JANAF identifies the transition and temperature, not the NASA coefficients
+# or pressure. NASA/TP-2002-211556 gives 1 atm for both condensed phases.
+_GLENN_DATASET = 'dd6aaac2a87b57f7b70f2efe907cb33aedc351dae622cf807a96db8b0b0faa5f'
+# (lower record, upper record, T in K, independent transition identification)
+_TRANSITIONS = (
+    ('Cr(cr)', 'Cr(L)', 2130, 'Cr-001'),
+    ('Ni(cr)', 'Ni(L)', 1728, 'Ni-001'),
+    ('Co(a)', 'Co(b)', 700.1, 'Co-001'),
+    ('Co(b)', 'Co(L)', 1768, 'Co-001'),
+    ('W(cr)', 'W(L)', 3680, 'W-001'),
+    ('V(cr)', 'V(L)', 2190, 'V-001'),
+    ('Mo(cr)', 'Mo(L)', 2896, 'Mo-001'),
+    ('Zn(cr)', 'Zn(L)', 692.73, 'Zn-001'),
+    ('Zr(a)', 'Zr(b)', 1135, 'Zr-001'),
+    ('Zr(b)', 'Zr(L)', 2125, 'Zr-001'),
+    ('Fe(a)', 'Fe(c)', 1184, 'Fe-003'),
+    ('Fe(c)', 'Fe(d)', 1665, 'Fe-003'),
+    ('Fe(d)', 'Fe(L)', 1809, 'Fe-003'),
+    ('Mn(a)', 'Mn(b)', 980, 'Mn-001'),
+    ('Mn(b)', 'Mn(c)', 1361, 'Mn-001'),
+    ('Mn(c)', 'Mn(d)', 1412, 'Mn-001'),
+    ('Mn(d)', 'Mn(L)', 1519, 'Mn-001'),
+    ('Ta(cr)', 'Ta(L)', 3258, 'Ta-001'),
+    ('Nb(cr)', 'Nb(L)', 2750, 'Nb-001'),
+    ('Mg(cr)', 'Mg(L)', 923, 'Mg-001'),
+    ('Ca(a)', 'Ca(b)', 716, 'Ca-001'),
+    ('Ca(b)', 'Ca(L)', 1115, 'Ca-001'),
+    ('Sr(a)', 'Sr(b)', 820, 'Sr-001'),
+    ('TiN(cr)', 'TiN(L)', 3220, 'NASA/TP-2002-211556 Appendix C'),
+)
 
 
 class ThermoDBBuilder:
@@ -52,7 +87,7 @@ class ThermoDBBuilder:
         self.conn = sqlite3.connect(str(self.db_file))
         self.cursor = self.conn.cursor()
         self.cursor.execute('PRAGMA foreign_keys = ON')
-        self.cursor.execute('PRAGMA journal_mode = WAL')
+        self.cursor.execute('PRAGMA journal_mode = WAL').fetchone()
 
     def close(self) -> None:
         """Close the database connection."""
@@ -287,18 +322,18 @@ class ThermoDBBuilder:
     # ------------------------------------------------------------------
     # File reading & line-type detection
     # ------------------------------------------------------------------
-    def _read_records(self) -> list[tuple[int, str]]:
+    @staticmethod
+    def _read_records(data: bytes) -> list[tuple[int, str]]:
         """Retain physical line numbers even when filtering comments."""
-        with self.inp_file.open(encoding='utf-8-sig') as source:
-            return [
-                (number, line.rstrip('\r\n'))
-                for number, line in enumerate(source, 1)
-                if line.strip() and not line.lstrip().startswith('!')
-            ]
+        return [
+            (number, line)
+            for number, line in enumerate(data.decode('utf-8-sig').splitlines(), 1)
+            if line.strip() and not line.lstrip().startswith('!')
+        ]
 
     def read_thermo_file(self) -> list[str]:
         """Read thermo.inp, stripping comments and blank lines."""
-        return [line for _, line in self._read_records()]
+        return [line for _, line in self._read_records(self.inp_file.read_bytes())]
 
     @staticmethod
     def is_temperature_line(line: str) -> bool:
@@ -408,6 +443,63 @@ class ThermoDBBuilder:
     # ------------------------------------------------------------------
     # Species/interval insertion helpers
     # ------------------------------------------------------------------
+    def _store_record(
+        self,
+        dataset: str,
+        block: list[tuple[int, str]],
+        species_id: int | None,
+        intervals: list[tuple[dict[str, Any], dict[str, Any]]],
+    ) -> int:
+        """Preserve each occurrence, even when the legacy view omits a fit."""
+        assert self.conn is not None
+        number, header = block[0]
+        name, comments = self.parse_species_record(header)
+        info = block[1][1]
+        code = info[50:52].strip()
+        detail = self.classify_phase_detail(name, code) if intervals else None
+        self.conn.execute(
+            """INSERT INTO phase_records
+               (species_id,dataset,source_line,name,phase_code,phase_detail,
+                composition,reference_code,comments,raw_record)
+               VALUES (?,?,?,?,?,?,?,?,?,?)
+               ON CONFLICT(dataset,source_line) DO NOTHING""",
+            (
+                species_id,
+                dataset,
+                number,
+                name,
+                int(code),
+                detail,
+                info[10:50].strip(),
+                info[3:9].strip(),
+                comments,
+                '\n'.join(line for _, line in block),
+            ),
+        )
+        record_id = int(
+            self.conn.execute(
+                'SELECT id FROM phase_records WHERE dataset=? AND source_line=?',
+                (dataset, number),
+            ).fetchone()[0]
+        )
+        for ordinal, (bounds, coeffs) in enumerate(intervals, 1):
+            low, high = bounds['temp_min'], bounds['temp_max']
+            # A matching range alone does not prove coefficient identity.
+            match = self.conn.execute(
+                """SELECT t.id FROM temperature_intervals t
+                   JOIN coefficients c ON c.interval_id=t.id
+                   WHERE t.species_id=? AND t.temp_min=? AND t.temp_max=?
+                   AND (a1,a2,a3,a4,a5,a6,a7,b1,b2)=(?,?,?,?,?,?,?,?,?)""",
+                (species_id, low, high, *coeffs.values()),
+            ).fetchone()
+            self.conn.execute(
+                """INSERT INTO phase_intervals VALUES (?,?,?,?,?)
+                   ON CONFLICT(record_id,ordinal)
+                   DO UPDATE SET interval_id=excluded.interval_id""",
+                (record_id, ordinal, match[0] if match else None, low, high),
+            )
+        return record_id
+
     def _find_species_id(self, name: str) -> int | None:
         """Return the database id of an existing species, or None."""
         if self.cursor is None:
@@ -538,7 +630,9 @@ class ThermoDBBuilder:
             raise RuntimeError('Database not connected')
         if self.conn is None:
             raise RuntimeError('Database not connected')
-        records = self._read_records()
+        source = self.inp_file.read_bytes().replace(b'\r\n', b'\n')
+        records = self._read_records(source)
+        dataset = hashlib.sha256(source).hexdigest()
         number, header = self._record(records, 0)
         if header.strip().upper() != 'THERMO':
             raise ValueError(f'Expected THERMO at line {number}')
@@ -557,6 +651,7 @@ class ThermoDBBuilder:
 
         self.conn.execute('BEGIN')
         try:
+            _migrate_phase_schema(self.conn)
             self.write_metadata()
             self.cursor.execute(
                 """
@@ -582,6 +677,7 @@ class ThermoDBBuilder:
                     continue
                 if not self.is_species_header(header):
                     raise ValueError(f'Invalid species header at line {number}')
+                start = index
                 species_name, comments = self.parse_species_record(header)
                 number, line = self._record(records, index + 1)
                 general_info = self.parse_general_info_record(line)
@@ -613,6 +709,7 @@ class ThermoDBBuilder:
                         or line[22:23] != '0'
                     ):
                         raise ValueError(f'Invalid reference record at line {number}')
+                    self._store_record(dataset, records[start : index + 1], None, [])
                     reference_only += 1
                     index += 1
                     continue
@@ -676,6 +773,59 @@ class ThermoDBBuilder:
                             )
                         self._update_num_intervals(existing_id)
 
+                self._store_record(
+                    dataset,
+                    records[start:index],
+                    self._find_species_id(species_name),
+                    intervals,
+                )
+
+            # Only adjacent records of the same composition are candidates.
+            # A shared boundary does not establish first-order coexistence.
+            self.conn.execute(
+                """
+                WITH ordered AS (
+                    SELECT *, lag(id) OVER (ORDER BY source_line) AS prior
+                    FROM phase_records WHERE dataset=?
+                )
+                INSERT INTO phase_transitions(lower_id, upper_id, temperature, kind)
+                SELECT a.id,b.id,l.temp_max,'undetermined'
+                FROM ordered b JOIN phase_records a ON a.id=b.prior
+                JOIN phase_intervals l ON l.record_id=a.id
+                JOIN phase_intervals r ON r.record_id=b.id AND r.ordinal=1
+                WHERE a.phase_code>0 AND b.phase_code>0
+                AND a.composition=b.composition AND a.composition!=''
+                AND l.temp_max=r.temp_min
+                AND l.ordinal=(SELECT MAX(ordinal) FROM phase_intervals
+                               WHERE record_id=a.id)
+                ON CONFLICT DO NOTHING
+            """,
+                (dataset,),
+            )
+            if dataset == _GLENN_DATASET:
+                self.conn.executemany(
+                    """
+                    UPDATE phase_transitions SET kind='first_order', pressure_pa=101325,
+                        evidence=? WHERE temperature=?
+                        AND lower_id IN (SELECT id FROM phase_records
+                            WHERE dataset=? AND name=?)
+                        AND upper_id IN (SELECT id FROM phase_records
+                            WHERE dataset=? AND name=?)
+                    """,
+                    [
+                        (
+                            f'https://janaf.nist.gov/tables/{ref}.html'
+                            if not ref.startswith('NASA/')
+                            else ref,
+                            temp,
+                            dataset,
+                            low,
+                            dataset,
+                            high,
+                        )
+                        for low, high, temp, ref in _TRANSITIONS
+                    ],
+                )
             if not (species_count or existing_count or reference_only):
                 raise ValueError(f'No species records after line {records[1][0]}')
 
