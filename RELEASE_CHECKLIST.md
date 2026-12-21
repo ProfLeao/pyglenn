@@ -15,7 +15,7 @@ consolidado na release pela tag.
 | Suporte de Python | `pyproject.toml`, CI, docs | `requires-python`, classifiers, matrix, `ruff target-version` | CI verde |
 | Documentação | `docs/source/`, `examples/` | fonte única em `examples/`, skill avoid-ai-writing, permalink no blog | sphinx -W, auditoria |
 | CI | `.github/workflows/` | validar YAML e revisar gatilhos | revisão manual |
-| Paper | `docs/paper_zenodo/` | atualizar `paper.md`, aplicar avoid-ai-writing, regenerar PDF | pandoc + xelatex, auditoria |
+| Paper (só em mudanças grandes) | `docs/paper_zenodo/` | atualizar `paper.md`, aplicar avoid-ai-writing, regenerar PDF | pandoc + xelatex, auditoria |
 | Comunidade | raiz e `.github/` | adicionar o arquivo | commit simples |
 
 ## Pipeline completo (sempre)
@@ -63,3 +63,7 @@ coeficientes e 2 035 linhas de incerteza (18 `nist-janaf`, 2 017
 - Textos seguem a skill `avoid-ai-writing`: sem travessões, sem negrito
   inline e sem caixas ASCII em prosa.
 - O PDF do paper é gerado com `pandoc` e `xelatex` a partir de `paper.md`.
+- Atualize o paper do Zenodo (e o PDF) apenas quando a versão trouxer
+  mudanças estruturais ou científicas relevantes: nova API, novo dataset ou
+  novo método. Correções pontuais e ajustes de documentação não exigem nova
+  atualização do paper.
