@@ -5,6 +5,15 @@ All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the versioning follows [SemVer](https://semver.org/).
 
+## [0.5.2] - 2026-12-21
+
+### Added
+
+- `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1).
+- `SECURITY.md` with a supported-versions table and a private reporting path.
+- Issue templates for bug reports and feature requests.
+- Pull request template listing the project checks.
+
 ## [0.5.1] - 2026-11-27
 
 ### Added
