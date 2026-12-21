@@ -1,0 +1,69 @@
+# Checklist de atualização do pyglenn
+
+Guia de referência para preparar uma nova versão. Cada tipo de mudança tem
+ações e verificações obrigatórias. Tudo é feito no branch `main` e
+consolidado na release pela tag.
+
+## Tipos de mudança
+
+| Tipo | Onde | Ações | Verificações |
+| --- | --- | --- | --- |
+| Código | `src/pyglenn/` | manter type hints e testes | pytest, ruff, mypy, sphinx, build |
+| Dados | `data/thermo.inp` | rebuild em duas etapas | gates do rebuild, validate_database, pytest |
+| Schema | `builder.py` e `database.py` | migração idempotente, atualizar `validate_database`, documentar | rebuild + populate, pytest, sphinx |
+| Dependências | `pyproject.toml`, `conda.recipe/meta.yaml` | manter os dois em sincronia | build, pytest |
+| Suporte de Python | `pyproject.toml`, CI, docs | `requires-python`, classifiers, matrix, `ruff target-version` | CI verde |
+| Documentação | `docs/source/`, `examples/` | fonte única em `examples/`, skill avoid-ai-writing, permalink no blog | sphinx -W, auditoria |
+| CI | `.github/workflows/` | validar YAML e revisar gatilhos | revisão manual |
+| Paper (só em mudanças grandes) | `docs/paper_zenodo/` | atualizar `paper.md`, aplicar avoid-ai-writing, regenerar PDF | pandoc + xelatex, auditoria |
+| Comunidade | raiz e `.github/` | adicionar o arquivo | commit simples |
+
+## Pipeline completo (sempre)
+
+```bash
+.venv\Scripts\python.exe -m pytest -q
+.venv\Scripts\python.exe -m ruff check src tests
+.venv\Scripts\python.exe -m ruff format --check src tests
+.venv\Scripts\python.exe -m mypy src/pyglenn
+.venv\Scripts\python.exe -m sphinx -b html -W docs/source docs/build/html
+.venv\Scripts\python.exe -m build --no-isolation
+```
+
+## Rebuild do banco (somente para dados ou schema)
+
+```bash
+.venv\Scripts\python.exe scripts\rebuild_database.py
+.venv\Scripts\python.exe scripts\populate_uncertainty.py
+```
+
+Gates esperados: 2 035 espécies, 3 795 intervalos, 3 795 conjuntos de
+coeficientes e 2 035 linhas de incerteza (18 `nist-janaf`, 2 017
+`extrapolated`). O primeiro passo recria as tabelas base e remove
+`species_uncertainty`; o segundo a restaura.
+
+## Procedimento de release
+
+1. Confirmar o branch com `git branch`; deve ser `main`.
+2. Bump de versão em `src/pyglenn/__init__.py`, `conda.recipe/meta.yaml` e no
+   badge do `docs/cheat_sheet/cheat_sheet.md`.
+3. Atualizar `CHANGELOG.md` na ordem Added, Changed, Deprecated, Removed,
+   Fixed, Security.
+4. Marcar itens concluídos em `docs/FUTURE_IMPROVEMENTS.md`, quando houver.
+5. Rodar o pipeline completo (e o rebuild do banco, se aplicável).
+6. Commitar e criar a tag anotada: `git tag -a vX.Y.Z -m "..."`.
+7. Fazer push do branch e da tag.
+8. Criar o GitHub Release para a tag. O release dispara o publish no PyPI.
+
+## Atenções
+
+- Nunca edite `thermo.db` à mão; use o rebuild em duas etapas.
+- Nunca faça force-push de uma tag que já foi publicada no PyPI.
+- Edite os notebooks em `examples/`, nunca as cópias de
+  `docs/source/examples/` (geradas no build).
+- Textos seguem a skill `avoid-ai-writing`: sem travessões, sem negrito
+  inline e sem caixas ASCII em prosa.
+- O PDF do paper é gerado com `pandoc` e `xelatex` a partir de `paper.md`.
+- Atualize o paper do Zenodo (e o PDF) apenas quando a versão trouxer
+  mudanças estruturais ou científicas relevantes: nova API, novo dataset ou
+  novo método. Correções pontuais e ajustes de documentação não exigem nova
+  atualização do paper.

@@ -58,6 +58,9 @@ _GFM_ALERT_RE = re.compile(
 # A line made only of box-drawing characters, with at least one non-dash
 # glyph so that legitimate Markdown separators (---) are not flagged.
 _ASCII_ART_LINE_RE = re.compile(r'^\s*[+\-|=<>^v·•]*[+|<>^v·•][+\-|=<>^v·•]*\s*$')
+# Markdown table separator rows (|---|---|) are table syntax, not ASCII
+# art; SKILL.md recommends tables as the alternative to text boxes.
+_MD_TABLE_SEP_RE = re.compile(r'^\s*\|[\s\-:|]+\|\s*$')
 
 
 def _report(
@@ -78,7 +81,11 @@ def _report(
             findings.append((lineno, m.start() + 1, 'negrito inline', m.group(0)))
         for m in _GFM_ALERT_RE.finditer(line):
             findings.append((lineno, m.start() + 1, 'alerta GFM', m.group(0).strip()))
-        if _ASCII_ART_LINE_RE.match(line) and not re.match(r'^\s*-{3,}\s*$', line):
+        if (
+            _ASCII_ART_LINE_RE.match(line)
+            and not re.match(r'^\s*-{3,}\s*$', line)
+            and not _MD_TABLE_SEP_RE.match(line)
+        ):
             ascii_lines += 1
             findings.append((lineno, 1, 'caixa ASCII', line.strip()))
         for term, alternative in AI_LEXICON.items():

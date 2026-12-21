@@ -3,12 +3,12 @@ Database
 ========
 
 The SQLite database stores NASA polynomial coefficients for each species
-in a **normalised** three-table schema.
+in a **normalised** SQLite schema.
 
 Database Schema
 ===============
 
-The database contains three linked tables:
+The core schema links three tables:
 
 **species** — chemical species metadata
 
@@ -46,6 +46,23 @@ The database contains three linked tables:
 Newly built NASA Glenn/CEA databases store ``gas_constant_ref = 8.314510`` and
 its provenance in this table. Legacy databases without this table remain
 readable and use the universal fallback constant.
+
+**file_metadata** — global ``thermo.inp`` metadata
+
+- ``key`` — metadata key
+- ``value`` — metadata value (global temperature bounds, file date)
+
+**species_uncertainty** — per-species error budget
+
+- ``species_id`` — foreign key → ``species.id``
+- ``cp_rel_bias``, ``cp_rel_2sigma`` — relative Cp bias and spread, percent
+- ``h_rel_bias``, ``h_rel_2sigma`` — relative enthalpy bias and spread, percent
+- ``s_abs_2sigma`` — absolute entropy spread, J/(mol·K)
+- ``n_ref_points`` — reference points used for validated species
+- ``source`` — ``'nist-janaf'`` or ``'extrapolated'``
+
+The ``source`` column is ``nist-janaf`` for the validated species and
+``extrapolated`` for the others, which inherit a per-phase spread.
 
 ``phase_detail`` refines ``phase`` for condensed species.  The raw NASA CEA
 phase indicator only distinguishes gas (``0``) from condensed (``1``-``5``);

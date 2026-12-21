@@ -5,6 +5,38 @@ All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the versioning follows [SemVer](https://semver.org/).
 
+## [0.5.3] - 2026-12-21
+
+### Added
+
+- `ACCESSIBILITY.md` statement.
+- `RELEASE_CHECKLIST.md` with the actions and checks per type of change.
+
+### Changed
+
+- PyPI publication now runs when a GitHub Release is published, and skips
+  versions already present on PyPI.
+- Documentation for `uncertainty` and `phase_detail` added to the usage guide,
+  the homepage feature list, the database page, and the cheat sheet.
+- README: added the `species_uncertainty` table, a PyPI version badge, and a
+  link to the paper PDF.
+- Zenodo paper updated to describe 0.5.3, the eighteen validated species, and
+  the per-species error budget; its PDF was regenerated.
+
+### Fixed
+
+- The avoid-ai-writing audit script no longer flags Markdown table separators
+  as ASCII art.
+
+## [0.5.2] - 2026-12-21
+
+### Added
+
+- `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1).
+- `SECURITY.md` with a supported-versions table and a private reporting path.
+- Issue templates for bug reports and feature requests.
+- Pull request template listing the project checks.
+
 ## [0.5.1] - 2026-11-27
 
 ### Added

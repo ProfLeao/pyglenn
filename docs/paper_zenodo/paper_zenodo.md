@@ -1,23 +1,26 @@
 ---
 title: "pyglenn: A Python Toolkit for Thermochemical Properties Calculation from NASA Polynomials"
 author: "Dr. Reginaldo G. Leão Jr."
-date: "October 2026"
+date: "December 2026"
 abstract: >
-  This paper presents pyglenn 0.3.0, an open-source Python package for the
-  computation of thermochemical properties — heat capacity ($C_p$), enthalpy
-  ($H^\circ$), and entropy ($S^\circ$) — from NASA-7 polynomial coefficients.
+  This paper presents pyglenn 0.5.3, an open-source Python package for the
+  computation of thermochemical properties, heat capacity ($C_p$), enthalpy
+  ($H^\circ$), and entropy ($S^\circ$), from NASA-7 polynomial coefficients.
   The package parses legacy FORTRAN `thermo.inp` files into a normalized
   SQLite database, exposes a typed, object-oriented Python API, and ships a
   command-line interface. The bundled dataset covers 2,035 chemical species
-  and 3,779 temperature intervals and is denormalized with the dataset's
+  and 3,795 temperature intervals and is denormalized with the dataset's
   original NASA Glenn/CEA reference gas constant ($R = 8.314510$ J/(mol·K),
   CODATA 1986), which eliminates a systematic ~5.7 ppm bias that arises when
-  the modern CODATA universal value is used instead. Cross-validation against
-  NIST-JANAF reference data demonstrates sub-percent agreement for heat
-  capacity and entropy across seven reference species. pyglenn has a single
-  runtime dependency (NumPy), is installable from PyPI, and is suitable for
-  researchers and engineers in combustion science, chemical thermodynamics,
-  and related fields.
+  the modern CODATA universal value is used instead. Version 0.5.0 added a
+  per-species error budget validated against NIST-JANAF data and a
+  `phase_detail` field that separates gas, liquid, and solid species.
+  Cross-validation against NIST-JANAF reference data demonstrates sub-percent
+  agreement for heat capacity and entropy across eighteen reference species.
+  pyglenn has a single runtime dependency (NumPy), is installable from PyPI,
+  supports Python 3.10 or newer, and is suitable for researchers and
+  engineers in combustion science, chemical thermodynamics, and related
+  fields.
 ---
 
 # 1. Introduction
@@ -37,7 +40,7 @@ Glenn/CEA polynomials are dimensionless quantities ($C_p/R$, $H/RT$, $S/R$)
 that were fitted and tabulated using the CODATA 1986 gas constant
 ($R = 8.314510$ J/(mol·K)). Denormalizing them with the modern CODATA 2018
 universal value ($R = 8.31446261815324$ J/(mol·K)) introduces a systematic
-bias of approximately −5.7 ppm in every dimensional result. **pyglenn**
+bias of approximately −5.7 ppm in every dimensional result. pyglenn
 addresses both problems by:
 
 - Parsing FORTRAN-formatted `thermo.inp` files into a structured, normalized
@@ -46,10 +49,14 @@ addresses both problems by:
 - Recording the dataset's reference gas constant in database metadata and
   denormalizing every result with it, falling back to the universal value only
   for legacy databases;
-- Providing a clean, **typed** Python API whose public methods return frozen
+- Providing a clean, typed Python API whose public methods return frozen
   dataclasses (not opaque dictionaries), plus a command-line interface;
 - Bundling a pre-built, integrity-validated database so that users require no
   manual setup;
+- Exposing a per-species error budget for Cp, H, and S, validated against
+  NIST-JANAF tables and queryable through the API;
+- Distinguishing gas, liquid, and solid species with a `phase_detail` field,
+  while keeping the legacy gas and condensed grouping for compatibility;
 - Composing mixture properties (molar and mass basis) for fixed compositions,
   such as air and combustion products;
 - Fitting NASA-7 coefficient sets from tabulated Cp(T) data, for single or
@@ -115,7 +122,7 @@ the database `metadata` table and selected automatically at connection time.
 | `R_UNIVERSAL` | 8.31446261815324 | CODATA 2018/2022 universal value |
 | `R_GLENN` | 8.314510 | NASA Glenn/CEA `thermo.inp` reference (CODATA 1986) |
 
-**Table 1.** Gas constants exposed by pyglenn.
+*Table 1.* Gas constants exposed by pyglenn.
 
 ## 2.2 The `thermo.inp` FORTRAN Format
 
@@ -143,42 +150,42 @@ recovered as a new species.
 
 pyglenn follows a layered design with four core modules:
 
-- **`builder.py`** — Parses `thermo.inp` into a normalized SQLite database
-  within a single transaction (`BEGIN`/`COMMIT`/`ROLLBACK`). The parser
-  consumes only the record type expected at each state (`species header →
-  general information → N complete interval triplets`), rejects malformed
-  blocks, and resynchronizes only at a verified species-header boundary.
-- **`database.py`** — Provides low-level SQL querying, species lookup, the
-  numerical evaluation of Equations (1)–(3), dataset-metadata handling
-  (reference gas constant), and a reusable integrity validator.
-- **`calculator.py`** — High-level interface exposing scalar, range, and
-  enthalpy-change calculations with typed return values and rich,
-  context-carrying exceptions.
-- **`fitting.py`** — Least-squares fitting of NASA-7 coefficient sets to
+- `builder.py` parses `thermo.inp` into a normalized SQLite database within
+  a single transaction (`BEGIN`/`COMMIT`/`ROLLBACK`). The parser consumes only
+  the record type expected at each state (`species header → general
+  information → N complete interval triplets`), rejects malformed blocks, and
+  resynchronizes only at a verified species-header boundary.
+- `database.py` provides low-level SQL querying, species lookup, the numerical
+  evaluation of Equations (1)–(3), dataset-metadata handling (reference gas
+  constant), and a reusable integrity validator.
+- `calculator.py` exposes scalar, range, enthalpy-change, and uncertainty
+  calculations with typed return values and rich, context-carrying exceptions.
+- `fitting.py` performs least-squares fitting of NASA-7 coefficient sets to
   tabulated Cp(T) data, including multi-interval fits with continuity
   constraints.
 
-The normalized schema comprises five tables:
+The normalized schema comprises six tables:
 
 | Table | Purpose |
 |-------|---------|
-| `species` | Species identity, phase, molecular weight, formation enthalpy |
+| `species` | Species identity, phase, `phase_detail`, molecular weight, formation enthalpy |
 | `temperature_intervals` | Per-species temperature bounds and reference enthalpy |
 | `coefficients` | The nine NASA-7 values ($a_1$–$a_7$, $b_1$, $b_2$) per interval |
 | `file_metadata` | Global `thermo.inp` metadata (global temperature bounds, date) |
 | `metadata` | Additive key/value metadata, including the dataset gas constant |
+| `species_uncertainty` | Per-species error budget and its source (NIST-JANAF or extrapolated) |
 
-The public API returns **frozen dataclasses** (`ThermoProperties`,
-`SpeciesInfo`, `NASACoefficients`, `IntervalData`, `SpeciesData`,
-`DatabaseStats`, `Mixture`, and `MixedProperties`) instead of untyped
-dictionaries. This improves static
+The public API returns frozen dataclasses (`ThermoProperties`, `SpeciesInfo`,
+`NASACoefficients`, `IntervalData`, `SpeciesData`, `DatabaseStats`, `Mixture`,
+and `MixedProperties`) instead of untyped dictionaries. This improves static
 checking, IDE autocompletion, and self-documentation, while
 `dataclasses.asdict()` remains available for JSON serialization and legacy
 callers.
 
-The bundled database contains **2,035 species** (1,266 gaseous and 769
-condensed) spanning cryogenic to multi-thousand-Kelvin ranges, with **3,779
-temperature intervals** and **3,779 coefficient sets**. The average molecular
+The bundled database contains 2,035 species spanning cryogenic to
+multi-thousand-Kelvin ranges. The `phase_detail` field splits them into 1,266
+gaseous, 296 liquid, and 473 solid species, and the database stores 3,795
+temperature intervals with 3,795 coefficient sets. The average molecular
 weight of the curated dataset is approximately 132 g/mol.
 
 # 4. Python API
@@ -197,7 +204,7 @@ with ThermochemicalCalculator() as calc:
     print(f"S° = {props.s:.3f} J/(mol·K)")
 ```
 
-No explicit database path is required — the package ships with a pre-built,
+No explicit database path is required; the package ships with a pre-built,
 integrity-validated `thermo.db`. Users may supply a custom database file, and
 legacy databases without the `metadata` table are migrated automatically on
 connection (the additive metadata table is created; thermochemical rows are
@@ -205,25 +212,28 @@ never modified).
 
 Key methods include:
 
-- `calculate_properties(species_id, T) -> ThermoProperties` — scalar
+- `calculate_properties(species_id, T) -> ThermoProperties`, scalar
   evaluation at a single temperature;
 - `calculate_properties_range(species_id, temps, strict=False) ->
-  list[ThermoProperties]` — bulk evaluation that loads the species intervals
+  list[ThermoProperties]`, bulk evaluation that loads the species intervals
   once and evaluates all temperatures in memory (preserving input order);
-- `get_properties_range(species_id, temps) -> dict[float, ThermoProperties]` —
-  deprecated in 0.3.0 (removal in 0.4.0);
+- `uncertainty(species_id, T) -> dict`, the per-species error budget with the
+  mean Cp bias, its two-sigma spread, and the data source (`nist-janaf` or
+  `extrapolated`);
 - `h_sensible_to(species_id, T, t_ref=298.15)`,
   `dcp_dt(species_id, T)` (analytical derivative of Cp), and
   `gamma(species_id, T)` (Cp/Cv ratio);
-- `mixture_properties(mixture, T, strict=True) -> MixedProperties` —
+- `mixture_properties(mixture, T, strict=True) -> MixedProperties`,
   mole-fraction-weighted properties of a fixed-composition mixture, on both
   molar and mass basis;
 - `calculate_formation_enthalpy(species_id)` and
   `calculate_enthalpy_change(species_id, T1, T2)`;
-- `get_available_species(pattern, exact_match=False)`,
-  `list_all_species()`, `get_species_info()`, `get_species_data()`, and
-  `get_statistics()` for database introspection;
-- `validate_database()` — integrity checks (foreign keys, one coefficient set
+- `get_available_species(pattern, exact_match=False, phase_detail=None)`,
+  `find_species(...)`, `list_all_species(phase_detail=None)`,
+  `get_species_info()`, `get_species_data()`, and `get_statistics()` for
+  database introspection, with `phase_detail` accepting `gas`, `liquid`, or
+  `solid`;
+- `validate_database()`, integrity checks (foreign keys, one coefficient set
   per interval, no orphan rows, ordered bounds, `num_intervals` agreement,
   semantic guards), used by the rebuild toolchain and the CLI.
 
@@ -266,11 +276,14 @@ and atomically replaces the bundled asset only after every release gate passes.
 ## 6.1 NIST-JANAF Cross-Validation
 
 The calculated properties were cross-validated against NIST-JANAF reference
-tables (Chase, 1998), evaluated via the Shomate equation [3], for seven
-species over 300–3000 K (Table 2). Heat capacity and entropy agree within a
-fraction of a percent across all species; the enthalpy column reflects
-relative errors on sensible enthalpy, which diverge near 298.15 K as the
-reference value approaches zero.
+tables (Chase, 1998), evaluated via the Shomate equation [3], for eighteen
+species over their valid temperature ranges. Table 2 shows a representative
+subset. Heat capacity and entropy agree within a fraction of a percent across
+all species; the enthalpy column reflects relative errors on sensible
+enthalpy, which diverge near 298.15 K as the reference value approaches zero.
+The full per-species statistics feed the `uncertainty` API, which returns the
+mean bias, the two-sigma spread, and the source for every species in the
+database.
 
 | Species | Mean Cp error (%) | Mean S° error (%) |
 |---------|-------------------|-------------------|
@@ -282,7 +295,8 @@ reference value approaches zero.
 | NH3     | −0.631            | −0.117            |
 | SO2     | −0.463            | −0.067            |
 
-**Table 2.** Mean relative error of pyglenn vs. NIST-JANAF (Chase, 1998).
+*Table 2.* Mean relative error of pyglenn vs. NIST-JANAF (Chase, 1998), a
+representative subset of the eighteen validated species.
 
 ## 6.2 Database Integrity
 
@@ -298,15 +312,16 @@ asset.
 
 pyglenn fills a practical niche in the computational thermodynamics ecosystem:
 it transforms the widely used but format-locked NASA polynomial data into an
-accessible and scriptable Python tool. Version 0.3.0 adds a typed,
+accessible and scriptable Python tool. Version 0.5.3 adds a typed,
 dataclass-based public API; a correct, dataset-specific gas-constant handling
-(eliminating a ~5.7 ppm systematic bias); a robust state-machine parser;
+(eliminating a ~5.7 ppm systematic bias); a strict state-machine parser;
 automatic metadata migration; database-integrity validation; a NIST-JANAF
-cross-validation audit; fixed-composition mixture properties; analytical
-derivatives (dCp/dT and Cp/Cv); and NASA-7 coefficient fitting.
+cross-validation audit; a per-species error budget; phase granularity through
+`phase_detail`; fixed-composition mixture properties; analytical derivatives
+(dCp/dT and Cp/Cv); and NASA-7 coefficient fitting.
 
 The package has a single runtime dependency (NumPy), is installable from PyPI,
-supports Python 3.10–3.12, and provides both an intuitive Python API and a
+supports Python 3.10 or newer, and provides both an intuitive Python API and a
 command-line interface. Future work may include support for the NASA-9
 polynomial format, integration with chemical-equilibrium solvers, and a
 web-based interactive species browser.
@@ -316,7 +331,7 @@ web-based interactive species browser.
 ## References
 
 [1] B. J. McBride, M. J. Zehe, and S. Gordon, "NASA Glenn Coefficients for
-Calculating Thermodynamic Properties of Individual Species," NASA/TP—2002-211556,
+Calculating Thermodynamic Properties of Individual Species," NASA/TP-2002-211556,
 NASA Glenn Research Center, Cleveland, OH, September 2002.
 
 [2] S. Gordon and B. J. McBride, "Computer Program for Calculation of Complex

@@ -2,6 +2,7 @@
 
 [![CI](https://github.com/ProfLeao/pyglenn/actions/workflows/ci.yml/badge.svg)](https://github.com/ProfLeao/pyglenn/actions/workflows/ci.yml)
 [![Docs](https://github.com/ProfLeao/pyglenn/actions/workflows/docs.yml/badge.svg)](https://profleao.github.io/pyglenn)
+[![PyPI](https://img.shields.io/pypi/v/pyglenn.svg)](https://pypi.org/project/pyglenn/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](https://opensource.org/licenses/MIT)
 
 Computes **Cp(T)**, **H°(T)**, **S°(T)** from NASA polynomial coefficients stored in a SQLite database, converted from FORTRAN `thermo.inp` files.
@@ -126,6 +127,7 @@ pyglenn build -i thermo.inp -o thermo.db
 | `coefficients` | NASA-7 polynomial coefficients (a1–a7, b1, b2) |
 | `file_metadata` | Global file metadata |
 | `metadata` | Dataset metadata, including its reference gas constant |
+| `species_uncertainty` | Per-species error budget and its source |
 
 ## Gas Constants
 
@@ -152,6 +154,9 @@ If you use pyglenn in your research, please cite it as:
   url       = {https://doi.org/10.5281/zenodo.21324586},
 }
 ```
+
+A PDF of the paper is available at
+[`docs/paper_zenodo/paper.pdf`](docs/paper_zenodo/paper.pdf).
 
 ## Requirements
 

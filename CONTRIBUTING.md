@@ -144,17 +144,20 @@ suite.
 
 ## Releasing
 
-Releases are prepared on a branch named `release/X.Y.Z` and merged into
-`main`. A release touches, in order:
+`RELEASE_CHECKLIST.md` lists the actions and checks for each type of change.
+A release is prepared directly on `main`. In order:
 
 1. `src/pyglenn/__init__.py` and `conda.recipe/meta.yaml`: the version.
 2. `CHANGELOG.md`: a new section following Keep a Changelog.
 3. `docs/FUTURE_IMPROVEMENTS.md`: mark the completed items.
-4. The bundled database: run the two rebuild steps above.
+4. The bundled database: run the two rebuild steps above when the schema or
+   the dataset changed.
 5. The full checks above, then `git tag vX.Y.Z`.
 
-Publishing to PyPI happens automatically when a `v*` tag is pushed, through
-the trusted publishing workflow in `.github/workflows/publish-pypi.yml`.
+Publishing to PyPI happens when a GitHub Release is published for that tag.
+The workflow in `.github/workflows/publish-pypi.yml` builds the package and
+publishes it with trusted publishing, skipping versions already present on
+PyPI.
 
 ## Reporting problems
 

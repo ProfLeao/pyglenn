@@ -1,6 +1,6 @@
 # pyglenn — Cheat Sheet
 
-> **v0.5.1** · 2,035 species · 3,795 intervals · NumPy ≥ 1.21
+> **v0.5.3** · 2,035 species · 3,795 intervals · NumPy ≥ 1.21
 > **Author:** Dr. Reginaldo G. Leão Jr. · [ProfLeao/pyglenn](https://github.com/ProfLeao/pyglenn)
 
 ---
@@ -83,6 +83,15 @@ dh = calc.h_sensible_to(species_id, 1000.0)  # J/mol
 ```python
 dcpdT = calc.dcp_dt(species_id, 1000.0)   # dCp/dT in J/(mol·K²)
 gamma = calc.gamma(species_id, 1000.0)    # Cp/Cv (ideal gas)
+```
+
+### 🎯 Uncertainty
+
+```python
+u = calc.uncertainty(species_id, 1000.0)
+# u['cp_rel_bias']   → mean relative Cp bias (%)
+# u['cp_rel_2sigma'] → two-sigma spread (%)
+# u['source']        → 'nist-janaf' | 'extrapolated'
 ```
 
 ### 🧬 Mixtures
