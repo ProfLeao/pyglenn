@@ -276,6 +276,36 @@ def test_valid_reference_only_reactant_has_no_polynomial(tmp_path: Path) -> None
     assert _intervals(db, 'Air') == [(200, 1000)]
 
 
+def test_cli_matches_bundled_polynomials_on_reimport(tmp_path: Path) -> None:
+    data = resources.files('pyglenn.data')
+    db = tmp_path / 'cli.db'
+    args = argparse.Namespace(input=str(data / 'thermo.inp'), output=str(db))
+    query = """
+        SELECT s.name, s.num_intervals, t.interval_number, t.temp_min, t.temp_max,
+               c.a1, c.a2, c.a3, c.a4, c.a5, c.a6, c.a7, c.b1, c.b2
+        FROM species s JOIN temperature_intervals t ON t.species_id = s.id
+        JOIN coefficients c ON c.interval_id = t.id
+        ORDER BY s.name, t.interval_number
+    """
+    original = sqlite3.connect(f'file:{data / "thermo.db"}?mode=ro', uri=True)
+    try:
+        expected = original.execute(query).fetchall()
+    finally:
+        original.close()
+    for _ in range(2):
+        cmd_build(args)
+        con = sqlite3.connect(db)
+        try:
+            assert con.execute(query).fetchall() == expected
+            assert con.execute(
+                'SELECT total_species, (SELECT COUNT(*) FROM species) '
+                'FROM file_metadata'
+            ).fetchall() == [(2035, 2035)]
+            assert con.execute('PRAGMA foreign_key_check').fetchall() == []
+        finally:
+            con.close()
+
+
 @pytest.mark.parametrize(
     ('text', 'line'),
     [

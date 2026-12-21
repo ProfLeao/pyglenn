@@ -26,9 +26,22 @@ You only need to rebuild if:
 
    builder = ThermoDBBuilder('path/to/thermo.inp', 'thermo.db')
    builder.connect()
-   builder.create_tables()
-   builder.parse_and_load()
-   builder.close()
+   try:
+       builder.create_tables()
+       builder.parse_and_load(merge_duplicates=True)
+   finally:
+       builder.close()
+
+Use a fresh output path when replacing a dataset. Both the command
+``pyglenn build`` and the release rebuild script merge non-overlapping
+intervals for repeated species names. The Python builder keeps its legacy
+default of ``merge_duplicates=False``. Reimporting identical input does
+not duplicate intervals or reset the species count.
+
+A malformed record aborts the load and rolls back data and metadata.
+The CLI exits with an error. A newly initialized schema may remain empty.
+Valid reference-only reactants without polynomial intervals are skipped.
+The build command does not populate the separate legacy uncertainty table.
 
 Using the Calculator
 ====================

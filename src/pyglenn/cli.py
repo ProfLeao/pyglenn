@@ -42,7 +42,7 @@ def cmd_build(args: argparse.Namespace) -> None:
     try:
         builder.connect()
         builder.create_tables()
-        builder.parse_and_load()
+        builder.parse_and_load(merge_duplicates=True)
 
         assert builder.cursor is not None
         builder.cursor.execute('SELECT COUNT(*) FROM species')
