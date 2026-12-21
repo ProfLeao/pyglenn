@@ -18,6 +18,8 @@ and the versioning follows [SemVer](https://semver.org/).
   versions already present on PyPI.
 - Documentation for `uncertainty` and `phase_detail` added to the usage guide,
   the homepage feature list, the database page, and the cheat sheet.
+- README: added the `species_uncertainty` table, a PyPI version badge, and a
+  link to the paper PDF.
 - Zenodo paper updated to describe 0.5.3, the eighteen validated species, and
   the per-species error budget; its PDF was regenerated.
 
