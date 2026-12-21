@@ -243,3 +243,43 @@ class MixedProperties:
     def to_dict(self) -> dict[str, Any]:
         """Return the properties as a plain dict."""
         return asdict(self)
+
+
+@dataclass(frozen=True)
+class PhaseRecord:
+    """One source occurrence with its own Kelvin intervals and provenance."""
+
+    species_id: int
+    name: str
+    record_id: int | None
+    phase_code: int | None
+    phase_detail: str | None
+    dataset: str | None
+    source_line: int | None
+    reference_code: str | None
+    comments: str | None
+    intervals: tuple[tuple[float, float], ...]
+    status: str
+
+
+@dataclass(frozen=True)
+class PhaseTransition:
+    """Fit boundary or physical event. Differences are upper minus lower.
+
+    Temperature in K, pressure in Pa, enthalpy and Gibbs residual in J/mol,
+    entropy in J/(mol K). Missing evidence never produces a zero residual.
+    """
+
+    lower_id: int | None
+    upper_id: int | None
+    lower_name: str
+    upper_name: str
+    temperature: float
+    kind: str
+    status: str
+    dataset: str | None = None
+    pressure_pa: float | None = None
+    evidence: str | None = None
+    delta_h: float | None = None
+    delta_s: float | None = None
+    gibbs_residual: float | None = None

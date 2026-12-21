@@ -142,3 +142,32 @@ the universal value.
    print(f"R (universal) = {R_UNIVERSAL} J/(mol·K)")
    print(f"R (NASA Glenn) = {R_GLENN} J/(mol·K)")
 
+
+Phase provenance and boundaries
+===============================
+
+Rebuild from the original input with ``merge_duplicates=True`` to populate
+the phase extension. Calling ``ThermoDBQuery.migrate_phase_schema()``
+explicitly creates the versioned tables without inventing missing provenance.
+Opening an old database does not trigger this migration. Until the release
+rebuild, the bundled 0.5.3 database still supplies the legacy view.
+
+``calc.phase_records(species_id)`` returns frozen records in source order.
+The dataset identifier is the SHA-256 of the input after CRLF normalization.
+Together with the physical source line it identifies an occurrence across
+rebuilds. Numeric IDs are local to one database. Original fixed-width
+records are retained, including reactants without fits, which have no
+species ID. Covariance records require a source, parameter order and units.
+
+``calc.phase_transitions(species_id)`` returns boundaries in temperature
+order. Consecutive fits within one source record give ``fit_boundary``.
+A shared endpoint between records is only a candidate. Unverified events
+have no computed jumps. Legacy data without source links report
+``insufficient_evidence``. A single interval may have no boundaries.
+
+For documented first-order transitions, differences are upper minus lower
+at the common temperature and condensed standard pressure of 101325 Pa.
+The two branches are evaluated by interval ID. ``evaluated`` means that
+the jumps and Gibbs residual were calculated, without a pass/fail judgment.
+The evidence catalogue is specific to the bundled input. Changed input
+requires a separate review, even if the names and temperatures match.

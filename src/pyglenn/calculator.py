@@ -13,15 +13,21 @@ All values returned as floats in standard units:
 from __future__ import annotations
 
 import logging
+import math
+import sqlite3
 from collections.abc import Sequence
+from dataclasses import replace
 from importlib import resources
+from itertools import groupby, pairwise
 from typing import Any
 
-from .database import R_UNIVERSAL, ThermoDBQuery
+from .database import R_GLENN, R_UNIVERSAL, ThermoDBQuery
 from .models import (
     IntervalData,
     MixedProperties,
     Mixture,
+    PhaseRecord,
+    PhaseTransition,
     SpeciesInfo,
     ThermoProperties,
 )
@@ -180,6 +186,129 @@ class ThermochemicalCalculator:
     # ------------------------------------------------------------------
     # Core calculations
     # ------------------------------------------------------------------
+    def phase_records(self, species_id: int) -> tuple[PhaseRecord, ...]:
+        """Return ordered source records or one explicitly unverified legacy view."""
+        if not self.connected:
+            raise DatabaseNotConnectedError('phase_records requires a connection')
+        rows = self.db._phase_rows(species_id)
+        if not rows:
+            species = self.db.get_species_data(species_id)
+            if species is None:
+                raise SpeciesNotFoundError(species_id)
+            return (
+                PhaseRecord(
+                    species_id,
+                    species.name,
+                    None,
+                    None,
+                    species.phase_detail,
+                    None,
+                    None,
+                    species.reference_code,
+                    species.comments,
+                    tuple((i.temp_min, i.temp_max) for i in species.intervals),
+                    'insufficient_evidence',
+                ),
+            )
+        result = []
+        for record_id, group in groupby(rows, key=lambda row: row['id']):
+            parts = list(group)
+            first = parts[0]
+            linked = all(p['interval_id'] is not None for p in parts)
+            result.append(
+                PhaseRecord(
+                    species_id,
+                    first['name'],
+                    record_id,
+                    first['phase_code'],
+                    first['phase_detail'],
+                    first['dataset'],
+                    first['source_line'],
+                    first['reference_code'],
+                    first['comments'],
+                    tuple((p['temp_min'], p['temp_max']) for p in parts),
+                    'linked' if linked else 'insufficient_evidence',
+                )
+            )
+        return tuple(result)
+
+    def phase_transitions(self, species_id: int) -> tuple[PhaseTransition, ...]:
+        """Return boundaries touching this species, ordered by temperature.
+
+        Only documented first-order events at the same standard conditions
+        have thermodynamic jumps. No acceptance threshold is implied.
+        """
+        records = self.phase_records(species_id)
+        events = []
+        for record in records:
+            for left, right in pairwise(record.intervals):
+                if left[1] != right[0]:
+                    continue
+                known = record.record_id is not None
+                events.append(
+                    PhaseTransition(
+                        record.record_id,
+                        record.record_id,
+                        record.name,
+                        record.name,
+                        left[1],
+                        'fit_boundary' if known else 'undetermined',
+                        record.status,
+                        record.dataset,
+                    )
+                )
+        if records[0].record_id is not None:
+            for row in self.db._phase_boundaries(species_id):
+                events.append(self._phase_event(row))
+        return tuple(sorted(events, key=lambda event: event.temperature))
+
+    def _phase_event(self, row: sqlite3.Row) -> PhaseTransition:
+        t = row['temperature']
+        event = PhaseTransition(
+            row['lower_id'],
+            row['upper_id'],
+            row['lower_name'],
+            row['upper_name'],
+            t,
+            row['kind'],
+            'insufficient_evidence',
+            row['dataset'],
+            row['pressure_pa'],
+            row['evidence'],
+        )
+        if (
+            event.kind != 'first_order'
+            or not event.evidence
+            or event.pressure_pa != 101325
+            or not math.isfinite(t)
+            or t <= 0
+            or row['dataset'] != row['upper_dataset']
+            or not row['lower_composition']
+            or row['lower_composition'] != row['upper_composition']
+            or self.r_ref != R_GLENN
+        ):
+            return event
+        # Select each source interval by ID, not by the shared temperature:
+        # a scalar lookup can return the lower branch for both evaluations.
+        lower = self.db._phase_fit(row['left_fit'])
+        upper = self.db._phase_fit(row['right_fit'])
+        if lower is None or upper is None:
+            return event
+        dh = (
+            self.r_ref
+            * t
+            * (self.db.calculate_h(upper, t) - self.db.calculate_h(lower, t))
+        )
+        ds = self.r_ref * (
+            self.db.calculate_s(upper, t) - self.db.calculate_s(lower, t)
+        )
+        residual = dh - t * ds
+        if not all(math.isfinite(v) for v in (dh, ds, residual)):
+            return event
+        return replace(
+            event, status='evaluated', delta_h=dh, delta_s=ds, gibbs_residual=residual
+        )
+
     def calculate_properties(
         self, species_id: int, temperature: float
     ) -> ThermoProperties:
