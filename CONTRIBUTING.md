@@ -144,6 +144,7 @@ suite.
 
 ## Releasing
 
+`RELEASE_CHECKLIST.md` lists the actions and checks for each type of change.
 A release is prepared directly on `main`. In order:
 
 1. `src/pyglenn/__init__.py` and `conda.recipe/meta.yaml`: the version.

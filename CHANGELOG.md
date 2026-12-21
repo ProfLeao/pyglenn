@@ -10,6 +10,7 @@ and the versioning follows [SemVer](https://semver.org/).
 ### Added
 
 - `ACCESSIBILITY.md` statement.
+- `RELEASE_CHECKLIST.md` with the actions and checks per type of change.
 
 ### Changed
 
