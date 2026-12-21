@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from pyglenn import ThermoDBBuilder
+from pyglenn import ThermochemicalCalculator, ThermoDBBuilder
 
 # ---------------------------------------------------------------------------
 # Fixtures helpers
@@ -201,5 +201,33 @@ def test_bundled_rebuild_merge_recovers_intervals(tmp_path: Path) -> None:
         assert len(cr) == 3
         assert cr[0][0] == pytest.approx(200.0)
         assert cr[-1][1] == pytest.approx(2130.0)
+    finally:
+        con.close()
+
+
+def test_bundled_reference_and_shared_boundary() -> None:
+    with ThermochemicalCalculator() as calc:
+        assert calc.r_ref == 8.314510
+        species = calc.get_available_species('O2', exact_match=True)[0]
+        lower = calc.db.get_species_for_temperature(species.id, 1000.0)
+        upper = calc.db.get_species_for_temperature(species.id, 1000.001)
+        assert lower is not None and lower.temp_max == 1000.0
+        assert upper is not None and upper.temp_min == 1000.0
+        assert calc.calculate_properties(species.id, 1000.0).cp == pytest.approx(
+            calc.r_ref * calc.db.calculate_cp(lower.coefficients, 1000.0)
+        )
+
+
+def test_bundled_legacy_coverage() -> None:
+    path = resources.files('pyglenn.data') / 'thermo.db'
+    con = sqlite3.connect(f'file:{path}?mode=ro', uri=True)
+    try:
+        assert con.execute(
+            "SELECT value FROM metadata WHERE key='gas_constant_ref'"
+        ).fetchone() == ('8.314510',)
+        assert con.execute(
+            'SELECT source, n_ref_points, COUNT(*) FROM species_uncertainty '
+            'GROUP BY source, n_ref_points ORDER BY source'
+        ).fetchall() == [('extrapolated', 0, 2017), ('nist-janaf', 16, 18)]
     finally:
         con.close()
