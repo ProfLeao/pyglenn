@@ -16,13 +16,13 @@ affiliations:
   - name: Instituto Federal de Educação, Ciência e Tecnologia de Minas Gerais (IFMG), Arcos, Brazil
     index: 1
     ror: 0553w5c95
-date: 27 November 2026
+date: 21 December 2026
 bibliography: paper.bib
 ---
 
 # Summary
 
-`pyglenn` (version 0.5.1) is an open-source Python package, distributed under the MIT license, for computing constant-pressure heat capacity ($C_p$), enthalpy ($H^\circ$), and entropy ($S^\circ$) from 7-term NASA polynomial coefficients (NASA-7). It converts legacy fixed-column FORTRAN `thermo.inp` files into a normalized SQLite3 relational database, exposes a statically typed Python API, and provides a command-line interface (`pyglenn`).
+`pyglenn` (version 0.5.3) is an open-source Python package, distributed under the MIT license, for computing constant-pressure heat capacity ($C_p$), enthalpy ($H^\circ$), and entropy ($S^\circ$) from 7-term NASA polynomial coefficients (NASA-7). It converts legacy fixed-column FORTRAN `thermo.inp` files into a normalized SQLite3 relational database, exposes a statically typed Python API, and provides a command-line interface (`pyglenn`).
 
 Unlike libraries that require compiling C/C++ extensions or configuring full reaction mechanisms, `pyglenn` depends only on NumPy (`numpy>=1.21`) at runtime and ships with a pre-built, validated database (`thermo.db`) containing **2,035 chemical species** (1,266 gas, 296 liquid, and 473 solid) across **3,795 temperature intervals**. Beyond scalar and batch property evaluation, the package computes sensible enthalpy, the analytical derivative $\mathrm{d}C_p/\mathrm{d}T$, the heat capacity ratio $\gamma = C_p/C_v$, fixed-composition mixture properties (on both molar and mass bases), and per-species uncertainty estimates audited against NIST-JANAF tables. It also includes least-squares fitting of NASA-7 coefficients with continuity constraints.
 
@@ -74,7 +74,7 @@ with ThermochemicalCalculator() as calc:
 
 # Research impact statement
 
-`pyglenn` has been developed iteratively across public releases from `v0.1.0` to `v0.5.1`, introducing the typed dataclass API and `R_GLENN` metadata tracking (`v0.2.0`), mixture calculations and `fit_nasa7` (`v0.3.0`), merged phase-transition intervals (`v0.4.0`), and NIST-JANAF per-species uncertainty budgets with `phase_detail` filtering (`v0.5.0`–`v0.5.1`). The package is published on PyPI (`pip install pyglenn`), includes a `conda` recipe, Sphinx documentation with four example notebooks (basic usage, fuel comparison, mixture properties, and coefficient fitting), the companion [pyglenn Labbook — Thermochemical Worked Examples](https://profleao.github.io/pyglenn-notebooks/), and an archival Zenodo release [@goncalves_leao_junior_2026_23917294].
+`pyglenn` has been developed iteratively across public releases from `v0.1.0` to `v0.5.3`, introducing the typed dataclass API and `R_GLENN` metadata tracking (`v0.2.0`), mixture calculations and `fit_nasa7` (`v0.3.0`), merged phase-transition intervals (`v0.4.0`), and NIST-JANAF per-species uncertainty budgets with `phase_detail` filtering (`v0.5.0`). The package is published on PyPI (`pip install pyglenn`), includes a `conda` recipe, Sphinx documentation with four example notebooks (basic usage, fuel comparison, mixture properties, and coefficient fitting), the companion [pyglenn Labbook — Thermochemical Worked Examples](https://profleao.github.io/pyglenn-notebooks/), and an archival Zenodo release [@goncalves_leao_junior_2026_23917294].
 
 Outside the project, `pyglenn` is integrated as an optional dependency (`difflow[pyglenn]`) in the **Differentiable Flowsheets** (`difflow`) framework developed by the Kitchin Research Group at Carnegie Mellon University [@KitchinDifflow]. Through `difflow.pyglenn_import`, `difflow` imports molar masses, enthalpies of formation, and $C_p(T)$ samples from the NASA Glenn/CEA database into JAX-differentiable `SpeciesData` structures for chemical process flowsheet simulation and optimization.
 
