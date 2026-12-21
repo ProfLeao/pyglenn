@@ -7,14 +7,23 @@ and the versioning follows [SemVer](https://semver.org/).
 
 ## [0.5.3] - 2026-12-21
 
+### Added
+
+- `ACCESSIBILITY.md` statement.
+
 ### Changed
 
 - PyPI publication now runs when a GitHub Release is published, and skips
   versions already present on PyPI.
+- Documentation for `uncertainty` and `phase_detail` added to the usage guide,
+  the homepage feature list, the database page, and the cheat sheet.
+- Zenodo paper updated to describe 0.5.3, the eighteen validated species, and
+  the per-species error budget.
 
-### Added
+### Fixed
 
-- `ACCESSIBILITY.md` statement.
+- The avoid-ai-writing audit script no longer flags Markdown table separators
+  as ASCII art.
 
 ## [0.5.2] - 2026-12-21
 

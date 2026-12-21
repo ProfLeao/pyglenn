@@ -91,6 +91,40 @@ Analytical Derivatives
        dcp_dt = calc.dcp_dt(sid, 1000.0)   # dCp/dT in J/(mol·K²)
        gamma  = calc.gamma(sid, 1000.0)    # Cp/Cv (ideal gas)
 
+Per-species Uncertainty
+=======================
+
+Each species carries an error budget validated against NIST-JANAF data.
+:meth:`~pyglenn.ThermochemicalCalculator.uncertainty` returns the mean
+relative Cp bias, its two-sigma spread, and where the estimate comes from:
+
+.. code-block:: python
+
+   with ThermochemicalCalculator() as calc:
+       sid = calc.get_available_species('CH4', exact_match=True)[0].id
+       u = calc.uncertainty(sid, 1000.0)
+
+       print(u['cp_rel_bias'])     # mean relative Cp bias, percent
+       print(u['cp_rel_2sigma'])   # two-sigma spread, percent
+       print(u['source'])          # 'nist-janaf' or 'extrapolated'
+
+The ``source`` is ``nist-janaf`` for species validated against the NIST-JANAF
+tables and ``extrapolated`` for the rest, which inherit a per-phase spread.
+
+Filtering by Physical State
+===========================
+
+``phase_detail`` separates each species into ``gas``, ``liquid``, or
+``solid``. It refines the older ``phase`` grouping, which only distinguished
+``gas`` from ``condensed``. Pass it to
+:meth:`~pyglenn.ThermochemicalCalculator.get_available_species`:
+
+.. code-block:: python
+
+   with ThermochemicalCalculator() as calc:
+       solids = calc.get_available_species(phase_detail='solid')
+       liquids = calc.get_available_species(phase_detail='liquid')
+
 Mixtures
 ========
 
