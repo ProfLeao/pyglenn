@@ -18,7 +18,7 @@ and the versioning follows [SemVer](https://semver.org/).
 - Documentation for `uncertainty` and `phase_detail` added to the usage guide,
   the homepage feature list, the database page, and the cheat sheet.
 - Zenodo paper updated to describe 0.5.3, the eighteen validated species, and
-  the per-species error budget.
+  the per-species error budget; its PDF was regenerated.
 
 ### Fixed
 
