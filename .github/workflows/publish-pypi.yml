@@ -2,9 +2,8 @@
 name: Publish to PyPI
 
 on:
-  push:
-    tags:
-      - "v*"   # triggers on tags like v0.1.0, v1.2.3
+  release:
+    types: [published]
 
 jobs:
   test:
@@ -37,10 +36,23 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@v4
 
+      - name: Check if version is already on PyPI
+        id: pypi-check
+        run: |
+          VERSION="${{ github.event.release.tag_name }}"
+          VERSION="${VERSION#v}"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          if curl -fsS "https://pypi.org/pypi/pyglenn/${VERSION}/json" > /dev/null 2>&1; then
+            echo "already_published=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "already_published=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Build package
         run: uv build
 
       - name: Publish to PyPI
+        if: steps.pypi-check.outputs.already_published != 'true'
         run: uv publish
         # Uses trusted publishing via OIDC — no token stored in secrets needed
         # Configure at pypi.org/manage/account/publishing/

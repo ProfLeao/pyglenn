@@ -5,6 +5,17 @@ All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the versioning follows [SemVer](https://semver.org/).
 
+## [0.5.3] - 2026-12-21
+
+### Changed
+
+- PyPI publication now runs when a GitHub Release is published, and skips
+  versions already present on PyPI.
+
+### Added
+
+- `ACCESSIBILITY.md` statement.
+
 ## [0.5.2] - 2026-12-21
 
 ### Added
