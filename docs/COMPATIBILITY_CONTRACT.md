@@ -78,6 +78,72 @@ return type.
 - `R_GLENN = 8.314510` (float) remains the numeric value used in calculations;
   this decision concerns only the **persisted textual representation**.
 
+## 0.6.x target contract
+
+These are approved requirements for the candidate release. They supplement
+D1–D5 and do not describe availability in 0.5.3. See the
+[implementation sequence](FUTURE_IMPROVEMENTS.md) for verification steps.
+
+### Public API and migration
+
+- Export `fit_nasa9` and `fit_nasa9_multi`. Keep `fit_nasa7` and
+  `fit_nasa7_multi` as deprecated aliases for the same nine coefficients.
+  Preserve calls without an explicit fitting mode during migration.
+  Support `relative` and `absolute`. The latter requires both physical
+  anchors, H and S. Propagate them across intervals of the same phase.
+- `discrepancy(species_id, temperature) -> DiscrepancyResult` compares
+  properties against an identified reference valid at the requested T.
+  Report unavailable data and the reason if no such reference exists.
+- `uncertainty(species_id, temperature, *, model=...)` distinguishes omission
+  via an internal sentinel. As a narrow exception to D2, omitted model
+  preserves the historical dict or None. Explicit None requests a documented
+  database model. A supplied model records an external assumption. Both
+  explicit paths return a typed UncertaintyResult with status and reason
+  when evidence is insufficient. Never assign a distribution to the legacy
+  summary or infer covariance from discrepancies between catalogs.
+- Emit DeprecationWarning with migration guidance for old fitting names,
+  omitted fitting mode and the legacy uncertainty call. Preserve these
+  paths throughout 0.6.x. Announce removal in advance with a migration guide.
+- Keep frozen typed records and the PEP 561 marker. Link phase and transition
+  records to species with stable identifiers, conditions, source and
+  verification status. Preserve original records and legacy tables through
+  additive, versioned, transactional migrations. Record covariance parameter
+  order and units. D3 does not authorize other implicit schema changes.
+
+### Physical and numerical boundaries
+
+- For documented coexistence under common conditions, report ΔH, ΔS and
+  ΔG = ΔH − T ΔS. Compare |ΔG| with atol + rtol × max(|ΔH|, |T ΔS|)
+  using calibrated parameters. Preserve the original coefficients.
+- `mixture_coefficients(mixture, *, breakpoints=None, strict=False, tolerances=None)`
+  returns a frozen MixtureCoefficients record. The optional partition includes
+  both endpoints, unlike the internal breakpoints of the multi-interval fitter.
+  Intersect domains of positive fractions, preserve composition, and use the
+  union of required interior boundaries. Combine all nine coefficients
+  including b1 and b2 on a molar basis. Additional subdivisions remain exact.
+- Keep ideal gas entropy corrections separate from the reference polynomials.
+  Add −R Σ xᵢ ln xᵢ and −R ln(P/P°) only in the physical layer, with
+  P° = 1 bar, P positive and zero contribution for xᵢ = 0. Do not apply
+  gas corrections to condensed phases.
+- Select `exact` by default. Removing a required fit boundary permits
+  `refit` only if physically valid and strict is false. Never bridge a
+  physical transition by smoothing. Require finite results and
+  |fit − reference| ≤ atol + rtol × |reference| at every validation point
+  for each of Cp, H and S. Document calibrated defaults and allow overrides.
+  D4 cross-language tolerances serve a different purpose.
+- Use an independent Chebyshev–Lobatto grid, both sides of boundaries,
+  endpoints, adaptive refinement and stationary points where applicable.
+  Document stopping rules, near-zero absolute errors and the limits of
+  sampled maxima. Warn on every accepted refit. Report method, is_exact,
+  temperature_intervals, references, effective tolerances, verification grid,
+  maximum absolute and applicable relative errors and RMSE per property.
+- For UQ-1, document joint input assumptions and provenance. At fixed T
+  propagate covariance as J Σ Jᵀ. For conventional Monte Carlo, support
+  fixed budgets and adaptive batches, per-estimator precision targets,
+  sample limits, seeds and independent replicates. Record settings and
+  diagnostics. Flag adaptive exhaustion without convergence. Distinguish
+  sampling error from propagated uncertainty.
+
 ## Versioning
 
 - Pre-1.0: a return-type change is **breaking** → minor bump: `0.1.13 → 0.2.0`.

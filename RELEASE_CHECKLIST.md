@@ -41,6 +41,27 @@ coeficientes e 2 035 linhas de incerteza (18 `nist-janaf`, 2 017
 `extrapolated`). O primeiro passo recria as tabelas base e remove
 `species_uncertainty`; o segundo a restaura.
 
+## Verificação adicional da candidata 0.6.0
+
+- [ ] Registrar revisão, ambientes e fontes. Rodar a suíte em Python
+  3.10–3.12 e repetir os testes com o wheel instalado fora do checkout,
+  confirmando o caminho do módulo importado. Conferir sdist, wheel,
+  `py.typed`, dados e CLI. Verificar instalação básica apenas com NumPy.
+- [ ] Comparar a reconstrução da CLI com a do script por espécie, intervalo
+  e coeficientes. Repetir importação, testar reversão e verificar metadados,
+  chaves estrangeiras, registros repetidos e leitura pelo consumidor Julia.
+  As contagens abaixo são a referência 0.5.3. Investigar qualquer mudança
+  antes de atualizar as contagens esperadas.
+- [ ] Registrar resultados dos três níveis de verificação por versão e
+  domínio em `docs/source/validation.rst`. Distinguir comparação de arquivos
+  CEA de execução do avaliador. Conferir referências, junções, discrepâncias
+  por temperatura, tolerâncias calibradas e UQ-1 contra Monte Carlo.
+- [ ] Usar o título aprovado “pyglenn: A Python library for thermochemical
+  property evaluation and NASA-9 polynomial fitting” no manuscrito JOSS.
+  Vincular afirmações à distribuição testada. Preservar a separação entre
+  os dois artigos. A preparação da candidata termina antes da criação de
+  tag, publicação ou submissão.
+
 ## Procedimento de release
 
 1. Confirmar o branch com `git branch`; deve ser `main`.

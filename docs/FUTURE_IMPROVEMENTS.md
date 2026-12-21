@@ -5,6 +5,78 @@ escopo definido. Itens de **baixa prioridade** não bloqueiam a release corrente
 
 ---
 
+## 0.6.0 — auditoria e sequência proposta
+
+Base auditada em 21/12/2026: `491f75e`, versão 0.5.3. A sequência abaixo
+é uma proposta de execução das decisões aprovadas. Cada linha prevê um
+commit com testes no módulo de testes correspondente. Não representa uma
+funcionalidade já entregue. Os números RF, RNF, RC e RV seguem a matriz
+original de requisitos funcionais, não funcionais, científicos e de verificação.
+
+### Evidências da linha de base
+
+- Python 3.12.16, NumPy 2.5.5 e pytest 9.1.1. Passaram 116 testes, com
+  1.053 de 1.193 instruções cobertas (88%). Ruff e mypy passaram. As
+  24 células de código dos quatro exemplos executaram sem erro.
+- SQLite íntegro, sem violações de chaves estrangeiras. A reconstrução em
+  memória com fusão reproduziu os 3.795 conjuntos de coeficientes por nome
+  e faixa. Sem fusão, como em `pyglenn build`, faltam 16 faixas de 10
+  espécies. Reimportar a mesma entrada grava zero em `total_species`.
+- 18 espécies têm resumos NIST-JANAF com 16 pontos cada. As outras 2.017
+  têm estimativas extrapoladas sem pontos próprios. O nome histórico UQ-1
+  abaixo designa esse orçamento empírico. Na 0.6.0, UQ-1 designa propagação
+  de covariância a temperatura fixa. Não atribuir probabilidades aos resumos.
+- Verificação das primitivas em 11.385 pontos, nas frações 0,00001, 0,5 e
+  0,99999 de cada intervalo. Máximos absolutos em Cp/R, H/(RT) e S/R,
+  nessa ordem, contra mpmath 1.4.1 a 60 dígitos: 6,865e-9, 2,127e-9 e
+  1,127e-8. Contra Cantera 3.2.0, NASA-9 por intervalo a 1 bar: 3,725e-9,
+  3,725e-9 e 5,457e-12. Ambos usam os mesmos coeficientes. Estes máximos
+  amostrais não medem incerteza experimental nem definem tolerâncias.
+- O wheel local 0.5.3 contém 11 entradas de pacote idênticas à árvore
+  de fontes. Falta repetir a verificação na distribuição candidata.
+
+### Ordem dos commits e critérios de aceite
+
+Executar na ordem indicada. A coluna final identifica o teste que permite
+revisar cada mudança. Manter a suíte anterior verde, atualizando expectativas
+quando o contrato aprovado mudar. Usar os módulos e documentos já existentes.
+
+| Nº | Commit proposto | Requisitos | Evidência esperada |
+|---|---|---|---|
+| 01 | `docs: integrar contrato, auditoria e critérios de entrega` | RNF-001, RV-007 | Planejamento aqui, API no [contrato](COMPATIBILITY_CONTRACT.md) e entrega no [checklist](../RELEASE_CHECKLIST.md). |
+| 02 | `test: caracterizar a base 0.5.3` | RV-001, RV-002 | Fixar nos testes existentes a seleção de ramo, referências, cobertura empírica e conteúdo do banco legado. |
+| 03 | `fix: tornar a carga estrita e atômica` | RF-005, RV-008 | Em builder e CLI, entrada inválida após registro válido informa a linha e reverte a carga. Diferenciar registros válidos sem polinômios de corrupção. |
+| 04 | `fix: reconciliar CLI e reconstrução do banco` | RF-004, RNF-002, RC-001 | Usar a mesma política em cli.py e rebuild_database.py. Repetir a carga mantém a contagem real, os intervalos de Cr(cr) e a constante da origem. |
+| 05 | `feat: preservar registros e proveniência no SQLite` | RF-007, RNF-002, RC-001 | Migração aditiva e repetível em database.py e builder.py. Testar identidade dos registros repetidos, referências, transições, covariâncias e leitura legada. |
+| 06 | `feat: expor fases e transições documentadas` | RF-007, RNF-003, RV-009 | Em models.py e calculator.py distinguir junção, coexistência e informação insuficiente. Mesmo nome ou fronteira não basta. |
+| 07 | `test: calibrar o resíduo de Gibbs` | RC-007, RV-009 | Em docs/audit/audit_code.py estratificar transições de primeira ordem documentadas. Relatar resíduos, extremos e limites antes de aplicar o critério. |
+| 08 | `feat: expor ajustes NASA-9 com aliases legados` | RF-001, RNF-001 | Em fitting.py e __init__.py comparar resultados, avisos e importações antigas e novas. Corrigir a nomenclatura nas páginas de API e banco. |
+| 09 | `feat: explicitar referências dos ajustes` | RF-006, RC-001, RC-005, RC-006 | Reutilizar escalonamento e solução restrita. Verificar Cp, derivada, H e S nas junções de uma fase e rejeitar modo absoluto incompleto. |
+| 10 | `fix: validar composição e separar entropia ideal` | RF-008, RC-008 | Rejeitar NaN e infinitos. Testar fração zero, soma, mistura pura, pressão e Air. Preservar médias de referência sem dupla contagem. |
+| 11 | `feat: combinar coeficientes por intervalo` | RF-008, RC-008, RV-010 | Validar o núcleo exato contra médias diretas. Quebras em 1.000 e 1.200 K produzem três trechos entre 300 e 5.000 K. Subdivisão mantém exatidão. |
+| 12 | `test: calibrar a validação dos reajustes` | RC-009, RV-011 | Medir erros por unidade e propriedade em malha independente. Publicar limites e critérios de parada antes da ativação. |
+| 13 | `feat: expor mixture_coefficients com validação` | RF-009, RNF-003, RNF-005, RC-009, RV-011 | Remover fronteira necessária provoca rejeição estrita ou reajuste validado com aviso. Rejeitar lacunas, extrapolação, incompatibilidade e falhas numéricas. |
+| 14 | `feat: calcular discrepâncias por temperatura` | RF-002, RC-002, RV-001, RV-004 | Verificar fontes e domínios em docs/audit e scripts/populate_uncertainty.py. Comparar duas temperaturas e uma espécie sem referência. |
+| 15 | `feat: propagar covariâncias a temperatura fixa` | RF-003, RNF-001, RC-002, RC-003 | Verificar momentos analíticos, correlações, ordenação e unidades. Testar separadamente omissão de model, None e modelo externo. |
+| 16 | `feat: verificar UQ-1 por Monte Carlo` | RC-003, RV-005 | Reproduzir lotes e réplicas com sementes registradas. Testar convergência, orçamento esgotado e comparação com momentos analíticos. |
+| 17 | `build: reconstruir e verificar os dados distribuídos` | RF-004, RC-001, RV-001, RV-008 | Rodar reconstrução e repovoamento. Conferir diferenças por registro, fontes, contagens e compatibilidade Julia. Justificar cada alteração da base. |
+| 18 | `test: reproduzir os três níveis de verificação` | RV-002, RV-003, RV-004, RV-005 | Verificar identidades e junções, avaliadores e proveniência, depois referências externas por faixa. Separar dados CEA de execução do avaliador. |
+| 19 | `docs: atualizar exemplos, migração e manuscrito` | RNF-003, RV-007 | Atualizar README, Sphinx, exemplos originais e artigo conforme evidências disponíveis. Conferir referências e executar notebooks. |
+| 20 | `chore: preparar a candidata 0.6.0` | RNF-002, RNF-004, RV-007 | Sincronizar versão, receita Conda, guia rápido e changelog. Repetir testes e auditorias no wheel instalado, fora da árvore de fontes. |
+
+Os commits 07 e 12 dependem das medições. Se elas forem insuficientes,
+registrar a limitação e submeter a escolha de parâmetros ao autor. Não
+transformar o maior erro encontrado em tolerância automática.
+
+### Evolução posterior prevista no plano
+
+RC-004 cobre UQ-2 (covariância do ajuste restrito), UQ-3 (fontes
+rastreáveis) e UQ-4 (misturas e propriedades derivadas). RV-006 compara
+LHS e Sobol aleatorizado com Monte Carlo em orçamentos equivalentes e
+réplicas independentes. RNF-004 mantém dependências avançadas opcionais.
+Essas etapas não têm versão futura fixada. Os itens históricos a seguir
+conservam a numeração original.
+
 ## Metas da 0.5.0 (concluídas)
 
 - **UQ-1** — Orçamento de erro termoquímico por espécie (envelope de erro em
@@ -222,29 +294,12 @@ nada".
 
 ---
 
-## FI-4 — Modo estrito de parsing (`strict_parse`)
+## FI-4 — Importação estrita
 
-**Prioridade:** Baixa
-**Origem:** item de auditoria A9
-**Estado:** não iniciado (opcional)
-
-### Veredito
-
-- Falso o núcleo da auditoria: `_parse_intervals` **já valida** cada intervalo
-  (`is_temperature_line`, `is_coefficient_line`, limites finitos/ordenados e
-  nove coeficientes finitos). Blocos malformados são **pulados** (com
-  `logging.WARNING`), nunca inseridos — não existe "espécie silenciosamente
-  errada".
-- Falso o detalhe: o código de fase está nas colunas **50–52** (`line[50:52]`),
-  não na coluna 45.
-- O `thermo.db` empacotado é construído com **0 blocos malformados pulados**,
-  então um modo estrito não mudaria o resultado oficial.
-
-### Decisão
-
-- Se desejado, adicionar `strict_parse: bool = False` como modo **aditivo** de
-  diagnóstico (levantar `MalformedRecordError` com o número da linha), mantendo
-  o default tolerante. Baixo valor para o dataset atual.
+A decisão de carga atômica da 0.6.0 substitui a proposta opcional.
+Na 0.5.3, o parser valida os nove coeficientes e os limites, mas pode
+ignorar um bloco inválido com aviso e confirmar os demais. Ver commit 03.
+O código de fase permanece em `line[50:52]`.
 
 ---
 
