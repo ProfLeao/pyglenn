@@ -72,6 +72,20 @@ with ThermochemicalCalculator() as calc:
     props = calc.calculate_properties(co2.id, 1000.0)
 ```
 
+![Figure 1: (a) Cp, H and S for a group of high-performance gases, (b) mixture properties of dry air, and (c) per-species Cp bias against NIST-JANAF.](figures/figure1.pdf)
+
+Table 1: Mean relative error of pyglenn vs NIST-JANAF (Chase, 1998).
+
+| Species | Mean Cp error (%) | Mean S° error (%) |
+|---------|-------------------|-------------------|
+| CO2     | −0.025            | −0.002            |
+| N2      | −0.001            | +0.000            |
+| CO      | +0.025            | +0.002            |
+| H2O     | +0.845            | +0.053            |
+| O2      | +0.101            | +0.008            |
+| NH3     | −0.631            | −0.117            |
+| SO2     | −0.463            | −0.067            |
+
 # Research impact statement
 
 `pyglenn` has been developed iteratively across public releases from `v0.1.0` to `v0.5.3`, introducing the typed dataclass API and `R_GLENN` metadata tracking (`v0.2.0`), mixture calculations and `fit_nasa7` (`v0.3.0`), merged phase-transition intervals (`v0.4.0`), and NIST-JANAF per-species uncertainty budgets with `phase_detail` filtering (`v0.5.0`). The package is published on PyPI (`pip install pyglenn`), includes a `conda` recipe, Sphinx documentation with four example notebooks (basic usage, fuel comparison, mixture properties, and coefficient fitting), the companion [pyglenn Labbook, Thermochemical Worked Examples](https://profleao.github.io/pyglenn-notebooks/), and an archival Zenodo release [@goncalves_leao_junior_2026_23917294].
