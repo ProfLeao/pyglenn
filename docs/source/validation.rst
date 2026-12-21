@@ -267,6 +267,71 @@ the repository:
 * :download:`🐍 audit_code.py <audit/audit_code.py>`
 
 
+Condensed-phase Gibbs audit (0.6.0 pilot)
+=========================================
+
+Run ``python docs/audit/audit_code.py --gibbs`` from the checkout with
+the local package on the Python path. The script rebuilds an isolated
+database and emits JSON with the source, conditions, jumps and signed
+residual for each evaluated pair. It leaves the distributed database and
+the historical cross-validation files unchanged.
+
+Of 423 adjacent condensed record pairs sharing composition and a temperature
+endpoint, 24 had a matching phase sequence and temperature in the reviewed
+references. The other 399 remain unclassified. They are excluded from this
+pilot, including the lambda boundary of Cr(cr) at 311.5 K. A shared
+temperature alone does not demonstrate coexistence. Both branches use
+NASA condensed standard conditions (101325 Pa). The JANAF tables identify
+transitions. They do not supply either branch of the calculated residual.
+
+.. math::
+
+   r = \Delta H - T \Delta S, \qquad
+   M = \max(|\Delta H|, |T \Delta S|).
+
+Absolute residuals in J/mol, 692.73 to 3680 K:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Group
+     - Count
+     - Median
+     - P95
+     - Maximum
+   * - Solid to solid
+     - 9
+     - 0.000345
+     - 0.064572
+     - 0.066249
+   * - Fusion
+     - 15
+     - 0.001737
+     - 0.143895
+     - 0.276702
+   * - Combined
+     - 24
+     - 0.001116
+     - 0.083869
+     - 0.276702
+
+The solid transition scales range from 452 to 4017 J/mol and fusion
+scales from 7300 to 66944 J/mol. For an exploratory hybrid limit, round
+the solid absolute P95 and fusion relative P95 (4.031e-6) upwards to
+one significant digit. This yields :math:`|r| \le 0.07 + 5\times10^{-6} M`
+with energies in J/mol. Only Mo(cr) to Mo(L) at 2896 K exceeds this
+candidate limit. Keep it in the sample. The largest absolute difference
+against a separate 60-digit evaluation of the same coefficients was
+1.68e-7 J/mol. The observed spread cannot be attributed to evaluation
+roundoff alone. This small, selected sample is not independent validation
+of the limit. No automatic threshold or coefficient changes are applied.
+
+Evidence: `NASA/TP-2002-211556, standard states and Appendix C (TiN)
+<https://ntrs.nasa.gov/citations/20020085330>`_ and the
+`NIST-JANAF tables <https://janaf.nist.gov/>`_ identified per event
+in the JSON output. The catalogue in the builder is keyed to the
+LF-normalized input digest and is not exhaustive.
+
 References
 ==========
 

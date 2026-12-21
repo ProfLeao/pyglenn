@@ -1322,3 +1322,25 @@ def test_mixture_nonstrict_skips_and_warns(caplog: pytest.LogCaptureFixture) -> 
 
     assert mix.cp_molar == pytest.approx(pure_n2.cp, rel=1e-12)
     assert any('skipped' in record.message for record in caplog.records)
+
+
+def test_documented_gibbs_audit() -> None:
+    """Check the pilot cohort independently of data stored in the release DB."""
+    import runpy
+
+    script = Path(__file__).resolve().parents[1] / 'docs' / 'audit' / 'audit_code.py'
+    report = runpy.run_path(str(script))['gibbs_audit']()
+    points = report['observations']
+    assert report['candidates'] == 423
+    assert report['excluded'] == 399
+    assert len(points) == 24
+    assert sum(p['group'] == 'fusion' for p in points) == 15
+    assert len({(p['lower_id'], p['upper_id']) for p in points}) == 24
+    for point in points:
+        assert point['pressure_pa'] == 101325 and point['evidence']
+        assert point['delta_h'] > 0 and point['delta_s'] > 0
+        assert point['absolute'] == pytest.approx(
+            abs(point['delta_h'] - point['temperature'] * point['delta_s'])
+        )
+    assert report['experimental']['outside'] == ['Mo(cr)']
+    assert report['summary']['absolute_p100'] == pytest.approx(0.2767018, abs=1e-6)

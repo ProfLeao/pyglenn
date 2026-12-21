@@ -27,20 +27,20 @@ Date:    July 2026
 
 from __future__ import annotations
 
+import argparse
 import csv
+import json
 import logging
 import math
 import os
+import tempfile
+from dataclasses import asdict
+from importlib import resources
 from typing import Any
 
-import matplotlib
-matplotlib.use('Agg')  # non-interactive backend — guarantees file saving
-
-import matplotlib.pyplot as plt
 import numpy as np
-from matplotlib import gridspec
 
-from pyglenn import ThermochemicalCalculator
+from pyglenn import ThermochemicalCalculator, ThermoDBBuilder
 
 # ── Script directory (all outputs go here) ────────────────────────────────
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -308,6 +308,9 @@ def _plot_overlay_and_errors(
     unit_abs: str,
 ):
     """Generic helper: overlay + relative error + absolute error panels."""
+    import matplotlib.pyplot as plt
+    from matplotlib import gridspec
+
     fig = plt.figure(figsize=(16, 10))
     gs = gridspec.GridSpec(2, 2, height_ratios=[1.5, 1], hspace=0.30, wspace=0.35)
 
@@ -395,6 +398,8 @@ def plot_error_panel(results: dict[str, Any], filename: str = 'validation_errors
     Single figure with 3 error-only panels — one per property.
     Each panel shows relative error (%) vs Temperature (K) for all 7 species.
     """
+    import matplotlib.pyplot as plt
+
     fig, axes = plt.subplots(1, 3, figsize=(18, 5.5), sharex=True)
 
     properties = [
@@ -432,7 +437,93 @@ def plot_error_panel(results: dict[str, Any], filename: str = 'validation_errors
 
 # ── Main ──────────────────────────────────────────────────────────────────
 
+def gibbs_audit() -> dict[str, Any]:
+    """Rebuild in isolation and report observations, not a runtime policy."""
+    with tempfile.TemporaryDirectory() as folder:
+        path = os.path.join(folder, 'audit.db')
+        source = resources.files('pyglenn.data') / 'thermo.inp'
+        builder = ThermoDBBuilder(str(source), path)
+        builder.connect()
+        try:
+            builder.create_tables()
+            builder.parse_and_load(merge_duplicates=True)
+        finally:
+            builder.close()
+        with ThermochemicalCalculator(path) as calc:
+            # Both species expose the same event. Count each directed pair once.
+            events = {
+                event for species in calc.get_available_species()
+                if species.phase == 'condensed'
+                for event in calc.phase_transitions(species.id)
+                if event.kind != 'fit_boundary'
+            }
+    observations = []
+    for event in sorted(events, key=lambda e: (e.temperature, e.lower_name, e.upper_name)):
+        if event.status != 'evaluated' or event.kind != 'first_order':
+            continue
+        assert event.delta_h is not None and event.delta_s is not None
+        assert event.gibbs_residual is not None
+        scale = max(abs(event.delta_h), abs(event.temperature * event.delta_s))
+        observations.append({
+            **asdict(event),
+            'group': 'fusion' if event.upper_name.endswith('(L)') else 'solid_solid',
+            'scale': scale,
+            'absolute': abs(event.gibbs_residual),
+            'relative': abs(event.gibbs_residual) / scale if scale else None,
+        })
+
+    def summary(rows: list[dict[str, Any]]) -> dict[str, float]:
+        if not rows:
+            return {}
+        result = {}
+        for metric in ('absolute', 'relative', 'temperature', 'scale'):
+            values = [r[metric] for r in rows if r[metric] is not None]
+            if values:
+                for p in (0, 50, 95, 100):
+                    result[f'{metric}_p{p}'] = float(np.percentile(values, p))
+        return result
+
+    groups = {
+        key: summary([r for r in observations if r['group'] == key])
+        for key in ('solid_solid', 'fusion')
+    }
+    report = {
+        'candidates': len(events),
+        'excluded': len(events) - len(observations),
+        'observations': observations,
+        'summary': summary(observations),
+        'groups': groups,
+    }
+    if 'absolute_p95' in groups['solid_solid'] and 'relative_p95' in groups['fusion']:
+        # Round upwards to one significant digit. This is a pilot estimate.
+        def up(value: float) -> float:
+            if not value:
+                return 0.0
+            unit = 10.0 ** math.floor(math.log10(value))
+            return math.ceil(value / unit) * unit
+
+        atol = up(groups['solid_solid']['absolute_p95'])
+        rtol = up(groups['fusion']['relative_p95'])
+        report['experimental'] = {
+            'atol_J_mol': atol, 'rtol': rtol,
+            'outside': [r['lower_name'] for r in observations
+                        if r['absolute'] > atol + rtol * r['scale']],
+        }
+    return report
+
+
 def main():
+    parser = argparse.ArgumentParser(description='PyGlenn thermodynamic audits')
+    parser.add_argument('--gibbs', action='store_true', help='Print phase audit as JSON')
+    if parser.parse_args().gibbs:
+        logging.getLogger('pyglenn').setLevel(logging.WARNING)
+        print(json.dumps(gibbs_audit(), indent=2, allow_nan=False))
+        return
+
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+
     print('=' * 70)
     print('  CROSS-VALIDATION: pyglenn × NIST-JANAF')
     print('  Species:  CO₂, N₂, CO, H₂O(g), O₂, NH₃, SO₂')
