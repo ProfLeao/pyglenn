@@ -816,35 +816,36 @@ def test_coefficient_line_is_not_a_species_header() -> None:
     assert not ThermoDBBuilder.is_species_header(coefficient_line)
 
 
-def test_builder_rejects_partial_block_and_resynchronizes(tmp_path: Path) -> None:
-    """A malformed species cannot leave rows behind or hide the next species."""
-    inp_path = tmp_path / 'malformed_thermo.inp'
-    db_path = tmp_path / 'malformed_thermo.db'
-    inp_path.write_text(
-        '\n'.join(
-            [
-                'THERMO',
-                '  200.000    500.000   1500.000  6000.000',
-                _species_block('BROKEN', num_intervals=2),
-                _species_block('O2'),
-            ]
-        )
+def test_builder_rolls_back_partial_block(tmp_path: Path) -> None:
+    """Reopening after failure must not expose any part of the failed load."""
+    inp = tmp_path / 'malformed.inp'
+    db = tmp_path / 'thermo.db'
+    inp.write_text(
+        '! comment\nTHERMO\n200 500 1500 6000\n'
+        + _species_block('O2')
+        + '\n\n'
+        + _species_block('BROKEN', num_intervals=2)
+        + '\n'
+        + _species_block('N2')
     )
-
-    builder = ThermoDBBuilder(str(inp_path), str(db_path))
+    builder = ThermoDBBuilder(str(inp), str(db))
     builder.connect()
-    builder.create_tables()
-    builder.parse_and_load()
-    builder.close()
-
-    conn = sqlite3.connect(db_path)
     try:
-        assert conn.execute('SELECT name FROM species').fetchall() == [('O2',)]
-        assert (
-            conn.execute('SELECT COUNT(*) FROM temperature_intervals').fetchone()[0]
-            == 1
-        )
-        assert conn.execute('SELECT COUNT(*) FROM coefficients').fetchone()[0] == 1
+        builder.create_tables()
+        with pytest.raises(ValueError, match='line 15'):
+            builder.parse_and_load()
+    finally:
+        builder.close()
+    conn = sqlite3.connect(db)
+    try:
+        for table in (
+            'species',
+            'temperature_intervals',
+            'coefficients',
+            'metadata',
+            'file_metadata',
+        ):
+            assert conn.execute(f'SELECT * FROM {table}').fetchall() == []
     finally:
         conn.close()
 
@@ -1162,17 +1163,7 @@ def test_cli_build_smoke(tmp_path: Path) -> None:
 
     from pyglenn.cli import cmd_build
 
-    # Create a minimal thermo.inp
-    inp_content = (
-        'THERMO\n'
-        '   300.000   1000.000   5000.000\n'
-        'O2               Ref-1 O2 gas                                      \n'
-        ' 1  g 2/99O   2   1   2    0    0G200.000 3500.000 1000.000    1\n'
-        ' 2.00000000E+02 1.00000000E+03 0.00000000E+00'
-        ' 0.00000000E+00 0.00000000E+00 0\n'
-        ' 3.21225000E+00 1.12749000E-03-5.75615000E-07 1.31388000E-09-8.76854000E-13\n'
-        '-1.00524900E+03 6.03473800E+00 0.00000000E+00 3.69757819E+00 6.13519689E-01\n'
-    )
+    inp_content = 'THERMO\n200 1000 6000 20000\n' + _species_block('O2')
     inp_path = tmp_path / 'test_thermo.inp'
     db_path = tmp_path / 'test_thermo.db'
     inp_path.write_text(inp_content)
@@ -1180,8 +1171,11 @@ def test_cli_build_smoke(tmp_path: Path) -> None:
     args = argparse.Namespace(input=str(inp_path), output=str(db_path), verbose=False)
     cmd_build(args)
 
-    assert db_path.exists()
-    assert db_path.stat().st_size > 0
+    conn = sqlite3.connect(db_path)
+    try:
+        assert conn.execute('SELECT name FROM species').fetchall() == [('O2',)]
+    finally:
+        conn.close()
 
 
 def test_cli_query_smoke(

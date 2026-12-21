@@ -57,6 +57,8 @@ def cmd_build(args: argparse.Namespace) -> None:
         print(f'  Temperature Intervals: {num_intervals}')
         print(f'  Coefficient Sets: {num_coeffs}')
         print('\n[SUCCESS] Conversion completed!')
+    except ValueError as exc:
+        sys.exit(f'{args.input}: {exc}')
     finally:
         builder.close()
 
