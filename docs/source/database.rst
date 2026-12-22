@@ -31,7 +31,7 @@ The core schema links three tables:
 - ``temp_max`` — maximum valid temperature [K]
 - ``h_298_to_0`` — H°(298.15) − H°(0) in J/mol
 
-**coefficients** — NASA-7 polynomial coefficients (one row per interval)
+**coefficients** — NASA-9 polynomial coefficients (one row per interval)
 
 - ``id`` — primary key
 - ``interval_id`` — foreign key → ``temperature_intervals.id``
@@ -77,8 +77,8 @@ liquid.  ``phase`` remains the backward-compatible grouping (``gas`` vs
 NASA Polynomial Format
 =======================
 
-pyglenn uses the **alternate** NASA-7 form (also known as the "old" or
-"Gordon–McBride" form).  The dimensionless properties are:
+The NASA-9 model has seven heat-capacity terms and two integration
+constants. The dimensionless properties are:
 
 .. math::
 

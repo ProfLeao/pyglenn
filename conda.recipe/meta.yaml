@@ -45,7 +45,7 @@ about:
     from NASA polynomial coefficients stored in SQLite.
   description: >
     pyglenn is a Python package for calculating thermochemical properties
-    (heat capacity, enthalpy, entropy) of chemical species using NASA-7
+    (heat capacity, enthalpy, entropy) of chemical species using NASA-9
     polynomial coefficients.  It converts FORTRAN thermo.inp files into
     a normalized SQLite3 database and provides both a Python API and a
     command-line interface.

@@ -1,27 +1,30 @@
-"""Least-squares fitting of NASA-7 polynomials to tabulated Cp(T) data.
+"""Least-squares fitting of NASA-9 polynomials to tabulated Cp(T) data.
 
-This module exposes :func:`fit_nasa7` (single temperature interval) and
-:func:`fit_nasa7_multi` (several intervals with continuity of Cp and its
+This module exposes :func:`fit_nasa9` (single temperature interval) and
+:func:`fit_nasa9_multi` (several intervals with continuity of Cp and its
 first derivative at each internal breakpoint). Both derive the integration
-constants so that the NASA-7 enthalpy convention is satisfied exactly.
+constants so that the NASA-9 enthalpy convention is satisfied exactly.
 """
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+import warnings
+from collections.abc import Callable, Sequence
+from functools import wraps
+from typing import ParamSpec, TypeVar
 
 import numpy as np
 
 from .database import R_GLENN
 from .models import NASACoefficients
 
-__all__ = ['fit_nasa7', 'fit_nasa7_multi']
+__all__ = ['fit_nasa7', 'fit_nasa7_multi', 'fit_nasa9', 'fit_nasa9_multi']
 
 # Minimum number of data points required to determine the seven a-coefficients.
 _MIN_POINTS = 7
 
 
-def fit_nasa7(
+def fit_nasa9(
     temperatures: Sequence[float],
     cp_values: Sequence[float],
     *,
@@ -31,7 +34,7 @@ def fit_nasa7(
     weights: Sequence[float] | None = None,
     r_ref: float = R_GLENN,
 ) -> NASACoefficients:
-    """Fit NASA-7 coefficients ``a1..a7`` to tabulated Cp(T) data.
+    """Fit NASA-9 coefficients ``a1..a7`` to tabulated Cp(T) data.
 
     Fits the seven heat-capacity coefficients by (weighted) least squares in
     the dimensionless form::
@@ -39,7 +42,7 @@ def fit_nasa7(
         Cp/R = a1/T² + a2/T + a3 + a4·T + a5·T² + a6·T³ + a7·T⁴
 
     The enthalpy integration constant ``b1`` is **not** fitted: it is derived
-    so that the NASA-7 convention ``H°(t_ref) = h_ref`` holds exactly. The
+    so that the NASA-9 convention ``H°(t_ref) = h_ref`` holds exactly. The
     entropy constant ``b2`` is derived from ``s_ref`` when provided, and set
     to ``0.0`` otherwise.
 
@@ -66,7 +69,7 @@ def fit_nasa7(
             non-positive temperatures, non-finite values, or invalid weights.
 
     Notes:
-        **NASA-7 convention.** The enthalpy integration constant is ``b1``;
+        **NASA-9 convention.** The enthalpy integration constant is ``b1``;
         ``a6`` and ``a7`` multiply T³ and T⁴ in the Cp polynomial and are
         **not** integration constants. The fitted coefficients follow the same
         convention as the rest of pyglenn, so they can be evaluated directly
@@ -148,7 +151,7 @@ def fit_nasa7(
             'provide at least 7 distinct temperatures'
         )
 
-    # Map the scaled coefficients back to the standard NASA-7 basis.
+    # Map the scaled coefficients back to the standard NASA-9 basis.
     a1 = float(c[0]) * T_scale**2
     a2 = float(c[1]) * T_scale
     a3 = float(c[2])
@@ -199,7 +202,7 @@ def fit_nasa7(
 
 
 def _basis_matrix(u: np.ndarray) -> np.ndarray:
-    """Scaled NASA-7 Cp basis ``[u^-2, u^-1, 1, u, u², u³, u⁴]`` (M×7)."""
+    """Scaled NASA-9 Cp basis ``[u^-2, u^-1, 1, u, u², u³, u⁴]`` (M×7)."""
     return np.column_stack([u**-2, u**-1, np.ones_like(u), u, u**2, u**3, u**4])
 
 
@@ -214,7 +217,7 @@ def _deriv_vector(u: float) -> np.ndarray:
 
 
 def _h_poly(a: Sequence[float], T: float) -> float:
-    """Polynomial part of H/RT (without ``b1/T``) for a NASA-7 coefficient set."""
+    """Polynomial part of H/RT (without ``b1/T``) for a NASA-9 coefficient set."""
     a1, a2, a3, a4, a5, a6, a7 = a
     return float(
         -a1 / T**2
@@ -228,7 +231,7 @@ def _h_poly(a: Sequence[float], T: float) -> float:
 
 
 def _s_poly(a: Sequence[float], T: float) -> float:
-    """Polynomial part of S/R (without ``b2``) for a NASA-7 coefficient set."""
+    """Polynomial part of S/R (without ``b2``) for a NASA-9 coefficient set."""
     a1, a2, a3, a4, a5, a6, a7 = a
     return float(
         -a1 / (2 * T**2)
@@ -241,7 +244,7 @@ def _s_poly(a: Sequence[float], T: float) -> float:
     )
 
 
-def fit_nasa7_multi(
+def fit_nasa9_multi(
     temperatures: Sequence[float],
     cp_values: Sequence[float],
     breakpoints: Sequence[float],
@@ -252,7 +255,7 @@ def fit_nasa7_multi(
     weights: Sequence[float] | None = None,
     r_ref: float = R_GLENN,
 ) -> tuple[NASACoefficients, ...]:
-    """Fit NASA-7 coefficients across several temperature intervals.
+    """Fit NASA-9 coefficients across several temperature intervals.
 
     Fits one set of seven heat-capacity coefficients per interval, requiring
     that both ``Cp/R`` and its first temperature derivative are continuous at
@@ -286,7 +289,7 @@ def fit_nasa7_multi(
 
     Notes:
         The continuity constraints concern the fitted Cp polynomial (value and
-        first derivative), matching :func:`fit_nasa7`'s NASA-7 convention
+        first derivative), matching :func:`fit_nasa9`'s NASA-9 convention
         (``b1`` is the enthalpy constant, not ``a6``). The constrained
         least-squares problem is solved with a null-space projection of the
         continuity constraints; each interval is scaled independently to keep
@@ -412,7 +415,7 @@ def fit_nasa7_multi(
 
     c = N @ z  # scaled coefficients, length 7 * n_intervals
 
-    # Map scaled coefficients back to the standard NASA-7 basis per interval.
+    # Map scaled coefficients back to the standard NASA-9 basis per interval.
     a_coeffs: list[list[float]] = []
     for k in range(n_intervals):
         ck = c[7 * k : 7 * k + 7]
@@ -473,3 +476,25 @@ def fit_nasa7_multi(
         )
         for k, a in enumerate(a_coeffs)
     )
+
+
+_P = ParamSpec('_P')
+_T = TypeVar('_T')
+
+
+def _legacy_name(func: Callable[_P, _T]) -> Callable[_P, _T]:
+    @wraps(func)
+    def wrapper(*args: _P.args, **kwargs: _P.kwargs) -> _T:
+        warnings.warn(
+            f'{wrapper.__name__} is deprecated. Use {func.__name__} instead.',
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        return func(*args, **kwargs)
+
+    wrapper.__name__ = func.__name__.replace('nasa9', 'nasa7')
+    return wrapper
+
+
+fit_nasa7 = _legacy_name(fit_nasa9)
+fit_nasa7_multi = _legacy_name(fit_nasa9_multi)

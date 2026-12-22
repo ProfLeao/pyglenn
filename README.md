@@ -124,7 +124,7 @@ pyglenn build -i thermo.inp -o thermo.db
 |---|---|
 | `species` | Chemical species (name, formula, phase, MW, ΔH°f) |
 | `temperature_intervals` | Valid T ranges per species |
-| `coefficients` | NASA-7 polynomial coefficients (a1–a7, b1, b2) |
+| `coefficients` | NASA-9 polynomial coefficients (a1–a7, b1, b2) |
 | `file_metadata` | Global file metadata |
 | `metadata` | Dataset metadata, including its reference gas constant |
 | `species_uncertainty` | Per-species error budget and its source |

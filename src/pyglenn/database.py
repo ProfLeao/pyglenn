@@ -903,7 +903,7 @@ class ThermoDBQuery:
     def calculate_cp(
         coeffs: NASACoefficients | dict[str, float], temperature: float
     ) -> float:
-        """Calculate Cp(T)/R using NASA-7 polynomial coefficients.
+        """Calculate Cp(T)/R using NASA-9 polynomial coefficients.
 
         Args:
             coeffs: Dict with keys a1-a7.
@@ -928,7 +928,7 @@ class ThermoDBQuery:
     def calculate_h(
         coeffs: NASACoefficients | dict[str, float], temperature: float
     ) -> float:
-        """Calculate H°(T)/RT using NASA-7 polynomial coefficients.
+        """Calculate H°(T)/RT using NASA-9 polynomial coefficients.
 
         Args:
             coeffs: Dict with keys a1-a7, b1.
@@ -954,7 +954,7 @@ class ThermoDBQuery:
     def calculate_s(
         coeffs: NASACoefficients | dict[str, float], temperature: float
     ) -> float:
-        """Calculate S°(T)/R using NASA-7 polynomial coefficients.
+        """Calculate S°(T)/R using NASA-9 polynomial coefficients.
 
         Args:
             coeffs: Dict with keys a1-a7, b2.

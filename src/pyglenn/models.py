@@ -14,7 +14,7 @@ from typing import Any
 
 @dataclass(frozen=True)
 class NASACoefficients:
-    """The nine NASA-7 polynomial coefficients (dimensionless)."""
+    """The nine NASA-9 polynomial coefficients (dimensionless)."""
 
     a1: float
     a2: float
@@ -86,7 +86,7 @@ class SpeciesInfo:
 
 @dataclass(frozen=True)
 class IntervalData:
-    """A single temperature interval with its NASA-7 coefficients."""
+    """A single temperature interval with its NASA-9 coefficients."""
 
     interval_number: int
     temp_min: float
@@ -104,7 +104,7 @@ class ThermoProperties:
     """Thermochemical properties at a single temperature.
 
     ``cp`` and ``s`` are in J/(mol·K); ``h_relative`` is the absolute
-    enthalpy H°(T) in J/mol (NASA-7 convention), where
+    enthalpy H°(T) in J/mol (NASA-9 convention), where
     H°(298.15 K) = ΔH°f(298.15 K).
     """
 
@@ -227,7 +227,7 @@ class MixedProperties:
 
     ``*_molar`` values are per mole of mixture; ``*_mass`` values are per
     kilogram of mixture. ``h_molar`` is the absolute enthalpy H°(T) in the
-    NASA-7 convention (H°(298.15 K) = ΔH°f). ``molar_mass`` is the
+    NASA-9 convention (H°(298.15 K) = ΔH°f). ``molar_mass`` is the
     mole-fraction-weighted mean molar mass (arithmetic mean) in kg/mol.
     """
 

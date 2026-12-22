@@ -18,7 +18,7 @@ from .calculator import (
     ThermochemicalCalculator,
 )
 from .database import R_GLENN, R_UNIVERSAL, R, ThermoDBQuery
-from .fitting import fit_nasa7, fit_nasa7_multi
+from .fitting import fit_nasa7, fit_nasa7_multi, fit_nasa9, fit_nasa9_multi
 from .models import (
     DatabaseStats,
     IntervalData,
@@ -56,4 +56,6 @@ __all__ = [
     'ThermochemicalCalculator',
     'fit_nasa7',
     'fit_nasa7_multi',
+    'fit_nasa9',
+    'fit_nasa9_multi',
 ]

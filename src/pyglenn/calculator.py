@@ -322,7 +322,7 @@ class ThermochemicalCalculator:
         Returns:
             ThermoProperties with temperature, cp, h_relative, s,
             temp_interval, species_name, and phase. ``h_relative`` is the
-            absolute H°(T) (NASA-7 convention): H°(298.15 K) equals the
+            absolute H°(T) (NASA-9 convention): H°(298.15 K) equals the
             standard enthalpy of formation.
 
         Raises:
@@ -393,7 +393,7 @@ class ThermochemicalCalculator:
         """
         Calculate ΔH°(T₂) − ΔH°(T₁) in J/mol.
 
-        Uses absolute H°(T) values (NASA-7 convention). The NASA-7
+        Uses absolute H°(T) values (NASA-9 convention). The NASA-9
         polynomials are continuous across interval boundaries, so T1 and T2
         may lie in different intervals.
 
@@ -427,7 +427,7 @@ class ThermochemicalCalculator:
 
         Convenience alias of :meth:`calculate_enthalpy_change` with a readable
         name and a default reference temperature of 298.15 K. Because the
-        NASA-7 polynomials are continuous across interval boundaries,
+        NASA-9 polynomials are continuous across interval boundaries,
         ``temperature`` and ``t_ref`` may lie in different intervals.
 
         Args:
@@ -570,7 +570,7 @@ class ThermochemicalCalculator:
     def dcp_dt(self, species_id: int, temperature: float) -> float:
         """Derivative of Cp with respect to temperature, in J/(mol·K²).
 
-        Analytical derivative of the NASA-7 Cp polynomial (Equation 1),
+        Analytical derivative of the NASA-9 Cp polynomial (Equation 1),
         denormalized with the dataset reference gas constant.
 
         Args:
@@ -658,7 +658,7 @@ class ThermochemicalCalculator:
         result. Properties are composed per mole of mixture by mole-fraction
         weighting of each component's properties, then converted to a mass
         basis with the mole-fraction-weighted mean molar mass (arithmetic
-        mean, ``M = Σ xᵢ Mᵢ``). ``h_molar`` follows the NASA-7 convention
+        mean, ``M = Σ xᵢ Mᵢ``). ``h_molar`` follows the NASA-9 convention
         (absolute H°(T), with H°(298.15 K) = ΔH°f).
 
         Args:

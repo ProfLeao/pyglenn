@@ -72,7 +72,7 @@ Enthalpy Semantics
 ==================
 
 ``calculate_properties`` returns ``h_relative`` as the **absolute** enthalpy
-$H^\circ(T)$ following the NASA-7 convention, in which
+$H^\circ(T)$ following the NASA-9 convention, in which
 $H^\circ(298.15\,\mathrm{K})$ equals the standard enthalpy of formation
 $\Delta H_f^\circ(298.15)$. The sensible enthalpy relative to 298.15 K is
 therefore:
@@ -90,7 +90,7 @@ therefore:
 
        # h_total = h_formation + h_sensible
 
-The NASA-7 polynomials are continuous across interval boundaries, so the two
+The NASA-9 polynomials are continuous across interval boundaries, so the two
 temperatures may lie in different intervals.
 
 Analytical Derivatives
@@ -167,22 +167,22 @@ composition is an input. Out-of-range components raise
 :class:`~pyglenn.TemperatureOutOfRangeError` with ``strict=True`` (default)
 or are skipped and renormalized (with a warning) when ``strict=False``.
 
-Fitting NASA-7 Coefficients
+Fitting NASA-9 Coefficients
 ===========================
 
-:func:`~pyglenn.fit_nasa7` fits the seven heat-capacity coefficients
+:func:`~pyglenn.fit_nasa9` fits the seven heat-capacity coefficients
 (``a1..a7``) to tabulated Cp(T) data and derives the integration constants so
-that ``H°(t_ref) = h_ref`` holds exactly (NASA-7 convention, constant ``b1``):
+that ``H°(t_ref) = h_ref`` holds exactly (NASA-9 convention, constant ``b1``):
 
 .. code-block:: python
 
    import numpy as np
-   from pyglenn import fit_nasa7
+   from pyglenn import fit_nasa9
 
    T = np.linspace(200.0, 1000.0, 50)          # Kelvin
    cp = ...                                    # J/(mol·K), measured or computed
 
-   coeffs = fit_nasa7(
+   coeffs = fit_nasa9(
        T, cp, t_ref=298.15, h_ref=0.0, s_ref=None
    )                                           # -> NASACoefficients
 
@@ -191,18 +191,18 @@ that ``H°(t_ref) = h_ref`` holds exactly (NASA-7 convention, constant ``b1``):
 well-conditioned.
 
 For several temperature intervals at once, use
-:func:`~pyglenn.fit_nasa7_multi`, which enforces continuity of ``Cp/R`` and
+:func:`~pyglenn.fit_nasa9_multi`, which enforces continuity of ``Cp/R`` and
 its first derivative at each breakpoint and keeps ``H°`` continuous across
 intervals:
 
 .. code-block:: python
 
-   from pyglenn import fit_nasa7_multi
+   from pyglenn import fit_nasa9_multi
 
    T = np.linspace(200.0, 6000.0, 300)         # Kelvin
    cp = ...                                    # J/(mol·K)
 
-   low, high = fit_nasa7_multi(
+   low, high = fit_nasa9_multi(
        T, cp, breakpoints=[1000.0], t_ref=298.15, h_ref=0.0
    )                                           # one NASACoefficients per interval
 
