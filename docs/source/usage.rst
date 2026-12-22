@@ -177,6 +177,43 @@ It adds the ideal mixing term and the pressure correction relative to
 1 bar. It rejects condensed components and never renormalizes the input.
 Zero fractions make no contribution. Cp and H keep their reference values.
 
+Equivalent coefficients for fixed compositions
+-----------------------------------------------
+
+.. code-block:: python
+
+   from pyglenn import Mixture, ThermochemicalCalculator
+
+   with ThermochemicalCalculator() as calc:
+       n2 = calc.get_available_species("N2", exact_match=True)[0]
+       o2 = calc.get_available_species("O2", exact_match=True)[0]
+       gas = Mixture(((n2.id, 0.79), (o2.id, 0.21)))
+       exact = calc.mixture_coefficients(gas)
+       budgets = {
+           "cp": {"atol": 0.01, "rtol": 0.001},
+           "h":  {"atol": 10.0, "rtol": 0.001},
+           "s":  {"atol": 0.01, "rtol": 0.0001},
+       }
+       result = calc.mixture_coefficients(
+           gas, breakpoints=[300., 1500.], tolerances=budgets
+       )
+       print(result.method, result.rmse, result.coefficients)
+
+Use full bounds in kelvin, including the two endpoints. The default
+partition combines all nine coefficients on the common domain. Extra
+cuts preserve exactness. Only a removed, necessary internal boundary
+requests a refit. Strict mode rejects that request. A fit cannot cross
+a known or unresolved condensed-phase transition. Rebuild legacy databases
+from source to distinguish fit boundaries from phase changes.
+
+The example shows the default tolerances in molar SI units. Omit
+``tolerances`` to use them or supply all three property budgets.
+See the validation page for the pilot results.
+The reference temperature is 298.15 K clipped to the requested domain.
+A successful refit always emits a warning. Inspect the verification grid
+and the per-property diagnostics. Neither representation includes the
+entropy of mixing or pressure. Apply ideal gas corrections separately.
+
 Fitting NASA-9 coefficients
 ===========================
 

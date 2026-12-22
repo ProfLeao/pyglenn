@@ -15,17 +15,22 @@ from __future__ import annotations
 import logging
 import math
 import sqlite3
-from collections.abc import Sequence
+import warnings
+from collections.abc import Mapping, Sequence
 from dataclasses import fields, replace
 from importlib import resources
 from itertools import groupby, pairwise
 from typing import Any
 
+import numpy as np
+
 from .database import R_GLENN, R_UNIVERSAL, ThermoDBQuery
+from .fitting import _properties, _refit_intervals, _refit_limits, _verify_refit
 from .models import (
     IntervalData,
     MixedProperties,
     Mixture,
+    MixtureCoefficients,
     NASACoefficients,
     PhaseRecord,
     PhaseTransition,
@@ -646,6 +651,50 @@ class ThermochemicalCalculator:
         cp_r = self.db.calculate_cp(interval.coefficients, temperature)
         cp = cp_r * self.r_ref
         return cp / (cp - self.r_ref)
+
+    def mixture_coefficients(
+        self,
+        mixture: Mixture,
+        *,
+        breakpoints: Sequence[float] | None = None,
+        strict: bool = False,
+        tolerances: Mapping[str, Mapping[str, float]] | None = None,
+    ) -> MixtureCoefficients:
+        """Combine fixed-composition standard-state coefficients by mole fraction.
+
+        Supply all partition endpoints in K to request a different grid.
+        Removing a necessary boundary requires a verified approximation
+        and emits a RuntimeWarning. Strict mode forbids approximations.
+        Defaults (atol, rtol) for cp, h, s in molar SI units are (0.01, 1e-3),
+        (10, 1e-3), (0.01, 1e-4). Supply all three pairs to override them.
+        """
+        grid = None if breakpoints is None else tuple(float(t) for t in breakpoints)
+        exact = self._exact_mixture(mixture, grid)
+        if grid is None or len(exact) == len(grid) - 1:
+            return MixtureCoefficients(mixture, exact, 'exact', self.r_ref)
+        if strict:
+            raise ValueError('strict mode forbids removing a required boundary')
+        limits = _refit_limits(tolerances)
+        try:
+            fitted = _refit_intervals(exact, grid, self.r_ref)
+            points, stats = _verify_refit(exact, fitted, self.r_ref, limits)
+        except (ArithmeticError, np.linalg.LinAlgError) as exc:
+            raise ValueError('numerical failure during NASA-9 refit') from exc
+        violations = [v.property_name for v in stats if not v.passed]
+        if violations:
+            raise ValueError('refit exceeds tolerance for ' + ', '.join(violations))
+        t_ref = min(max(298.15, grid[0]), grid[-1])
+        branch = next(i.coefficients for i in exact if t_ref <= i.temp_max)
+        _, h, s = _properties(branch, t_ref, self.r_ref)
+        warnings.warn(
+            'NASA-9 mixture refit accepted on the verification grid. '
+            'Inspect diagnostics for sampled errors.',
+            RuntimeWarning,
+            stacklevel=2,
+        )
+        return MixtureCoefficients(
+            mixture, fitted, 'refit', self.r_ref, t_ref, h, s, stats, points
+        )
 
     def _exact_mixture(
         self, mixture: Mixture, breakpoints: Sequence[float] | None

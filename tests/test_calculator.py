@@ -1463,3 +1463,75 @@ def test_exact_mixture_reference_properties() -> None:
         for grid in ([1.0, 500.0], [500.0, 400.0], [500.0], [300.0, math.nan]):
             with pytest.raises(ValueError):
                 calc._exact_mixture(gas, grid)
+
+
+def test_public_mixture_coefficients_and_diagnostics() -> None:
+    from pyglenn import MixtureCoefficients
+
+    limits = {
+        'cp': {'atol': 0.01, 'rtol': 0.001},
+        'h': {'atol': 10.0, 'rtol': 0.001},
+        's': {'atol': 0.01, 'rtol': 0.0001},
+    }
+    with ThermochemicalCalculator() as calc:
+
+        def sid(name: str) -> int:
+            return calc.get_available_species(name, exact_match=True)[0].id
+
+        gas = Mixture(((sid('N2'), 0.79), (sid('O2'), 0.21)))
+        exact = calc.mixture_coefficients(gas)
+        assert isinstance(exact, MixtureCoefficients)
+        assert exact.is_exact and not exact.diagnostics
+        split = calc.mixture_coefficients(
+            gas, breakpoints=[300, 500, 1000, 1500], strict=True
+        )
+        assert split.coefficients[0] == split.coefficients[1]
+        assert split.is_exact and len(split.coefficients) == 3
+        with pytest.raises(ValueError, match='strict'):
+            calc.mixture_coefficients(gas, breakpoints=[300, 1500], strict=True)
+        with pytest.warns(RuntimeWarning, match='refit'):
+            result = calc.mixture_coefficients(
+                gas, breakpoints=[300, 1500], tolerances=limits
+            )
+        assert not result.is_exact and result.method == 'refit'
+        assert result.tolerances == limits and result.mixture == gas
+        with pytest.warns(RuntimeWarning):
+            default = calc.mixture_coefficients(gas, breakpoints=[300, 1500])
+        assert (
+            default.tolerances == limits and default.coefficients == result.coefficients
+        )
+        with pytest.raises(ValueError, match='exceeds'):
+            calc.mixture_coefficients(gas, breakpoints=[300, 6000])
+        with pytest.raises(ValueError, match='provide tolerances'):
+            calc.mixture_coefficients(gas, breakpoints=[300, 1500], tolerances={})
+        assert result.reference_temperature == 300.0
+        assert result.verification_grid.count(1000.0) == 2
+        assert set(result.max_relative_error) == set(result.rmse) == {'cp', 'h', 's'}
+        assert result.max_absolute_error['cp'] == pytest.approx(0.01211, abs=1e-5)
+        ref = calc.mixture_properties(gas, 300.0)
+        assert result.h_ref == pytest.approx(ref.h_molar)
+        assert result.s_ref == pytest.approx(ref.s_molar)
+        with pytest.warns(RuntimeWarning):
+            multi = calc.mixture_coefficients(
+                gas, breakpoints=[300, 2000, 6000], tolerances=limits
+            )
+        assert len(multi.coefficients) == 2
+        with pytest.raises(ValueError, match='exceeds'):
+            calc.mixture_coefficients(gas, breakpoints=[300, 6000], tolerances=limits)
+        with pytest.raises(ValueError, match='finite'):
+            calc.mixture_coefficients(
+                gas,
+                breakpoints=[300, 1500],
+                tolerances={**limits, 'cp': {'atol': math.nan, 'rtol': 1e-4}},
+            )
+        with pytest.raises(ValueError, match='exceeds'):
+            calc.mixture_coefficients(
+                gas,
+                breakpoints=[300, 1500],
+                tolerances={**limits, 's': {'atol': 0.0, 'rtol': 0.0}},
+            )
+        mixed = Mixture(((sid('N2'), 0.5), (sid('Cr(cr)'), 0.5)))
+        with pytest.raises(CompositionError, match='phases'):
+            calc.mixture_coefficients(mixed)
+        with pytest.raises(CompositionError, match='boundary'):
+            calc.mixture_coefficients(Mixture(((sid('Cr(cr)'), 1.0),)))

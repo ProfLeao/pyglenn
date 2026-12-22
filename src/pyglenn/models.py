@@ -302,3 +302,52 @@ class PropertyError:
     near_zero_absolute_error: float | None
     rmse: float
     passed: bool
+
+
+@dataclass(frozen=True)
+class MixtureCoefficients:
+    """Equivalent NASA-9 fits for a fixed composition, without gas corrections.
+
+    The diagnostics refer to sampled refit error. Exact combinations have
+    no approximation metrics. On the verification grid, repeated boundaries
+    represent independent evaluations of the two limiting branches.
+    """
+
+    mixture: Mixture
+    temperature_intervals: tuple[IntervalData, ...]
+    method: str
+    r_ref: float
+    reference_temperature: float | None = None
+    h_ref: float | None = None
+    s_ref: float | None = None
+    diagnostics: tuple[PropertyError, ...] = ()
+    verification_grid: tuple[float, ...] = ()
+
+    @property
+    def is_exact(self) -> bool:
+        return self.method == 'exact'
+
+    @property
+    def coefficients(self) -> tuple[NASACoefficients, ...]:
+        return tuple(i.coefficients for i in self.temperature_intervals)
+
+    @property
+    def tolerances(self) -> dict[str, dict[str, float]]:
+        return {
+            d.property_name: {'atol': d.atol, 'rtol': d.rtol} for d in self.diagnostics
+        }
+
+    @property
+    def max_relative_error(self) -> dict[str, float | None]:
+        return {d.property_name: d.max_relative_error for d in self.diagnostics}
+
+    @property
+    def max_absolute_error(self) -> dict[str, float]:
+        return {d.property_name: d.max_absolute_error for d in self.diagnostics}
+
+    @property
+    def rmse(self) -> dict[str, float]:
+        return {d.property_name: d.rmse for d in self.diagnostics}
+
+    def to_dict(self) -> dict[str, Any]:
+        return {**asdict(self), 'is_exact': self.is_exact}

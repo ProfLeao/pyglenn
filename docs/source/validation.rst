@@ -341,7 +341,7 @@ syngas, wet combustion products, methane/oxygen and a pure argon control.
 Each input loses the 1000 K boundary. Three requests use one interval
 starting at 300 K. A fourth uses a new boundary at 2000 K.
 
-The experimental limits are additive absolute and relative terms:
+The default limits are additive absolute and relative terms:
 
 .. list-table::
    :header-rows: 1
@@ -364,6 +364,12 @@ and 7/7 with the 2000 K split up to 6000 K. A second uniform check with
 1001 points per smooth piece agreed on all 28 classifications. These are
 approximation budgets for the selected cases, not experimental uncertainty
 or an accuracy guarantee for every application.
+
+An additional check used equal mole fractions for every unordered pair
+of O2, N2, H2, H2O, CO, CO2, Ar, CH4, NH3, NO, NO2 and C2H6, excluding
+the H2/CO pair already in the pilot. Of these 65 mixtures, the numbers
+accepted for the same four grids were 65, 41, 3 and 62 respectively.
+The exact default partition avoids these approximations altogether.
 
 Fitting uses 64 interior midpoints per common subinterval. Verification
 uses 33 Chebyshev-Lobatto nodes on each piece, both limits of each join,

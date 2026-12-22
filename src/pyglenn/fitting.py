@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import math
 import warnings
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from functools import wraps
 from itertools import pairwise
 from typing import ParamSpec, TypeVar
@@ -529,6 +529,26 @@ def _legacy_name(func: Callable[_P, _T]) -> Callable[_P, _T]:
 
 fit_nasa7 = _legacy_name(fit_nasa9)
 fit_nasa7_multi = _legacy_name(fit_nasa9_multi)
+
+
+def _refit_limits(
+    tolerances: Mapping[str, Mapping[str, float]] | None,
+) -> tuple[tuple[float, float], ...]:
+    """Read finite, nonnegative per-property budgets in molar SI units."""
+    if tolerances is None:
+        return ((0.01, 1e-3), (10.0, 1e-3), (0.01, 1e-4))
+    if not isinstance(tolerances, Mapping) or set(tolerances) != {'cp', 'h', 's'}:
+        raise ValueError('provide tolerances for cp, h and s')
+    limits = []
+    for key in ('cp', 'h', 's'):
+        pair = tolerances[key]
+        if not isinstance(pair, Mapping) or set(pair) != {'atol', 'rtol'}:
+            raise ValueError(f'{key} requires atol and rtol')
+        atol, rtol = float(pair['atol']), float(pair['rtol'])
+        if not all(math.isfinite(v) and v >= 0 for v in (atol, rtol)):
+            raise ValueError('tolerances must be finite and nonnegative')
+        limits.append((atol, rtol))
+    return tuple(limits)
 
 
 def _properties(c: NASACoefficients, t: float, r: float) -> tuple[float, float, float]:
