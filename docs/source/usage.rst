@@ -104,25 +104,61 @@ Analytical Derivatives
        dcp_dt = calc.dcp_dt(sid, 1000.0)   # dCp/dT in J/(mol·K²)
        gamma  = calc.gamma(sid, 1000.0)    # Cp/Cv (ideal gas)
 
-Per-species Uncertainty
-=======================
-
-Each species carries an error budget validated against NIST-JANAF data.
-:meth:`~pyglenn.ThermochemicalCalculator.uncertainty` returns the mean
-relative Cp bias, its two-sigma spread, and where the estimate comes from:
+Reference differences and fixed-temperature uncertainty
+========================================================
 
 .. code-block:: python
 
+   import numpy as np
+   from pyglenn import CoefficientModel, MonteCarloConfig, ThermochemicalCalculator
+
    with ThermochemicalCalculator() as calc:
        sid = calc.get_available_species('CH4', exact_match=True)[0].id
-       u = calc.uncertainty(sid, 1000.0)
+       d = calc.discrepancy(sid, 1000.0)
+       print(d.delta_cp if d.status == 'available' else d.reason)
+       print(calc.uncertainty(sid, 1000.0, model=None).reason)
+       # Illustrative errors on a3 and b1, sharing one Gaussian factor
+       v = np.array([0, 0, .01, 0, 0, 0, 0, 2, 0])
+       m = CoefficientModel(np.outer(v, v), 'synthetic', distribution='normal')
+       cfg = MonteCarloConfig(seed=42, max_samples=10000, min_samples=2048,
+                              targets=(('std', 0.001, 0.02),), quantiles=(0.5,))
+       u = calc.uncertainty(sid, 1000.0, model=m, monte_carlo=cfg)
+       print(u.std, u.monte_carlo.standard_errors, u.monte_carlo.converged)
 
-       print(u['cp_rel_bias'])     # mean relative Cp bias, percent
-       print(u['cp_rel_2sigma'])   # two-sigma spread, percent
-       print(u['source'])          # 'nist-janaf' or 'extrapolated'
+Differences subtract Shomate from PyGlenn in Cp, H, S order, using
+J/(mol K), J/mol and J/(mol K). Only the comparison uses sensible H
+relative to 298.15 K. A missing reference or a temperature outside
+its range returns ``unavailable``. The species domain still applies.
 
-The ``source`` is ``nist-janaf`` for species validated against the NIST-JANAF
-tables and ``extrapolated`` for the rest, which inherit a per-phase spread.
+For UQ-1 the nominal values are means. Centered coefficient errors
+propagate exactly at fixed T through the linear NASA-9 equations.
+The covariance is J Sigma J transpose. Order is a1 through a7, b1, b2.
+The unit strings are ``K^2, K, 1, K^-1, K^-2, K^-3, K^-4, K, 1``.
+Each covariance entry has the product of its parameter units.
+The bundled database has no documented matrices. A supplied model
+is external and applies to the active interval only. Omit the simulation
+to obtain analytical moments without assuming a distribution.
+
+A custom ``sampler(rng, n)`` must return an (n, 9) array of joint
+coefficient deviations consistent with the supplied covariance. Use
+the supplied generator exclusively. Checking this law is the caller's
+responsibility. Independent streams derive from the seed. Each replicate
+uses up to ``max_samples`` draws. The reported estimate averages the
+replicate estimates. Its standard error is their sample standard
+deviation divided by the square root of the replicate count.
+Quantiles require retaining draws. Moments alone use incremental batches.
+
+With no targets, convergence is ``None`` and the budget is fixed.
+Otherwise, after the minimum sample count, every requested estimator
+(mean, variance, std or e.g. q0.5) must meet the standard error limit
+atol + rtol times the absolute estimate for all three properties.
+Absolute tolerances use each output's units, squared for variance.
+Exhaustion returns ``False``. This stopping rule estimates sampling
+precision and gives no coverage guarantee.
+
+Omitting ``model`` is deprecated throughout 0.6.x. The historical
+dictionary or None remains available. Its pooled fields describe an
+earlier comparison and cannot define a coefficient distribution.
 
 Filtering by Physical State
 ===========================

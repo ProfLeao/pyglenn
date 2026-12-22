@@ -149,8 +149,14 @@ Phase provenance and boundaries
 Rebuild from the original input with ``merge_duplicates=True`` to populate
 the phase extension. Calling ``ThermoDBQuery.migrate_phase_schema()``
 explicitly creates the versioned tables without inventing missing provenance.
-Opening an old database does not trigger this migration. Until the release
-rebuild, the bundled 0.5.3 database still supplies the legacy view.
+Opening an old database does not trigger this migration. The 0.6.0 rebuild
+preserves the 2035 species identifiers, 3795 interval bounds and coefficient
+sets, and fills 3795 previously null h_298_to_0 fields from the input.
+It records 2085 original blocks including 39 without polynomials.
+The second build step adds 40 Shomate ranges in shomate_v1 and restores
+the historical summaries. In coefficient_covariances, parameter_order,
+units and matrix_json are JSON arrays keyed by source block, ordinal and
+source. Multiple sources for one interval are ambiguous.
 
 ``calc.phase_records(species_id)`` returns frozen records in source order.
 The dataset identifier is the SHA-256 of the input after CRLF normalization.

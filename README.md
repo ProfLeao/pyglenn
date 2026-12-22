@@ -20,10 +20,25 @@ Computes **Cp(T)**, **H°(T)**, **S°(T)** from NASA polynomial coefficients sto
 - Sensible enthalpy, analytical dCp/dT and Cp/Cv (γ)
 - Mixture properties (molar and mass basis) for a fixed composition
 - Enthalpy of formation lookup
-- Per-species uncertainty estimates validated against NIST-JANAF
+- Temperature-specific Shomate differences for 18 species and fixed-temperature covariance propagation
 - Enthalpy change between two temperatures
 - Command-line interface
 - 2,035 species, 3,795 temperature intervals
+
+## Migrating to 0.6.0
+
+Use `fit_nasa9` or `fit_nasa9_multi` with an explicit mode. Absolute fits need
+both enthalpy and entropy anchors. The old names remain aliases in 0.6.x.
+For fixed composition, `calc.mixture_coefficients(mixture)` preserves the
+required boundaries. Use `calc.ideal_gas_mixture_properties` for gas mixing
+entropy and pressure corrections.
+
+Call `calc.discrepancy(sid, T)` for signed differences. Check `status` before
+using values. Pass `model=None` to `calc.uncertainty` to query the database
+for documented covariance. The release contains no such matrices. Supply
+a `CoefficientModel` for external assumptions. Omitting the model returns
+the deprecated historical summary. See the [usage guide](docs/source/usage.rst)
+for units, Monte Carlo settings and migration examples.
 
 ## Installation
 
@@ -127,7 +142,7 @@ pyglenn build -i thermo.inp -o thermo.db
 | `coefficients` | NASA-9 polynomial coefficients (a1–a7, b1, b2) |
 | `file_metadata` | Global file metadata |
 | `metadata` | Dataset metadata, including its reference gas constant |
-| `species_uncertainty` | Per-species error budget and its source |
+| `species_uncertainty` | Deprecated aggregate comparison statistics |
 
 ## Gas Constants
 
