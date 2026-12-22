@@ -47,20 +47,27 @@ coeficientes e 2 035 linhas de incerteza (18 `nist-janaf`, 2 017
   3.10–3.12 e repetir os testes com o wheel instalado fora do checkout,
   confirmando o caminho do módulo importado. Conferir sdist, wheel,
   `py.typed`, dados e CLI. Verificar instalação básica apenas com NumPy.
-- [ ] Comparar a reconstrução da CLI com a do script por espécie, intervalo
+- [x] Comparar a reconstrução da CLI com a do script por espécie, intervalo
   e coeficientes. Repetir importação, testar reversão e verificar metadados,
   chaves estrangeiras, registros repetidos e leitura pelo consumidor Julia.
   As contagens abaixo são a referência 0.5.3. Investigar qualquer mudança
   antes de atualizar as contagens esperadas.
-- [ ] Registrar resultados dos três níveis de verificação por versão e
+- [x] Registrar resultados dos três níveis de verificação por versão e
   domínio em `docs/source/validation.rst`. Distinguir comparação de arquivos
   CEA de execução do avaliador. Conferir referências, junções, discrepâncias
   por temperatura, tolerâncias calibradas e UQ-1 contra Monte Carlo.
-- [ ] Usar o título aprovado “pyglenn: A Python library for thermochemical
+- [x] Usar o título aprovado “pyglenn: A Python library for thermochemical
   property evaluation and NASA-9 polynomial fitting” no manuscrito JOSS.
   Vincular afirmações à distribuição testada. Preservar a separação entre
   os dois artigos. A preparação da candidata termina antes da criação de
   tag, publicação ou submissão.
+
+A candidata foi preparada em `release/v0.6.0`. A comparação com a base
+anterior excluiu os horários de criação e atualização. Somente o campo
+`h_298_to_0` mudou nas tabelas anteriores. A extensão preserva 2.085
+registros originais, 423 pares candidatos e 40 faixas Shomate.
+O leitor Glenn.jl foi verificado com O2, Cr(cr), TiN(L) e Fe(a).
+Conferir a matriz Python completa na CI antes da publicação.
 
 ## Procedimento de release
 

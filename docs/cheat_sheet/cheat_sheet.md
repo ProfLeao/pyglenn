@@ -1,6 +1,6 @@
 # pyglenn — Cheat Sheet
 
-> **v0.5.3** · 2,035 species · 3,795 intervals · NumPy ≥ 1.21
+> **v0.6.0** · 2,035 species · 3,795 intervals · NumPy ≥ 1.21
 > **Author:** Dr. Reginaldo G. Leão Jr. · [ProfLeao/pyglenn](https://github.com/ProfLeao/pyglenn)
 
 ---
@@ -49,7 +49,7 @@ calc.get_available_species(phase_detail='solid')
 ```python
 p = calc.calculate_properties(species_id, 1000.0)
 # p.cp            → J/(mol·K)
-# p.h_relative    → J/mol (absolute H°(T), NASA-7 convention)
+# p.h_relative    → J/mol (absolute H°(T), NASA-9 convention)
 # p.s             → J/(mol·K)
 # p.species_name  → 'CO2'
 # p.phase         → 'gas' | 'condensed'
@@ -88,10 +88,11 @@ gamma = calc.gamma(species_id, 1000.0)    # Cp/Cv (ideal gas)
 ### 🎯 Uncertainty
 
 ```python
-u = calc.uncertainty(species_id, 1000.0)
-# u['cp_rel_bias']   → mean relative Cp bias (%)
-# u['cp_rel_2sigma'] → two-sigma spread (%)
-# u['source']        → 'nist-janaf' | 'extrapolated'
+d = calc.discrepancy(species_id, 1000.0)
+print(d.delta_cp if d.status == 'available' else d.reason)
+u = calc.uncertainty(species_id, 1000.0, model=None)
+print(u.std if u.status == 'available' else u.reason)
+# Supply CoefficientModel for an external covariance assumption.
 ```
 
 ### 🧬 Mixtures
@@ -131,9 +132,9 @@ except ThermoCalcError as e:
 
 ---
 
-## 🧮 NASA-7 Polynomials
+## 🧮 NASA-9 Polynomials
 
-pyglenn evaluates the standard NASA-7 (Gordon–McBride) form:
+pyglenn evaluates the standard NASA-9 (Gordon–McBride) form:
 
 $$
 \frac{C_p^\circ}{R}

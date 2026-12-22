@@ -5,12 +5,11 @@ escopo definido. Itens de **baixa prioridade** não bloqueiam a release corrente
 
 ---
 
-## 0.6.0 — auditoria e sequência proposta
+## 0.6.0 - auditoria e implementação da candidata
 
 Base auditada em 21/12/2026: `491f75e`, versão 0.5.3. A sequência abaixo
-é uma proposta de execução das decisões aprovadas. Cada linha prevê um
-commit com testes no módulo de testes correspondente. Não representa uma
-funcionalidade já entregue. Os números RF, RNF, RC e RV seguem a matriz
+registra as etapas 01 a 20 implementadas na candidata. A matriz completa
+de Python e a publicação seguem no checklist de release. Os números RF, RNF, RC e RV seguem a matriz
 original de requisitos funcionais, não funcionais, científicos e de verificação.
 
 ### Evidências da linha de base
