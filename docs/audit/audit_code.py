@@ -512,10 +512,50 @@ def gibbs_audit() -> dict[str, Any]:
     return report
 
 
+def refit_audit() -> list[dict[str, Any]]:
+    """Measure forced removal of the 1000 K boundary for selected gas mixtures."""
+    from pyglenn import Mixture
+    from pyglenn.fitting import _refit_intervals, _verify_refit
+
+    cases = [
+        (('N2', 0.79), ('O2', 0.21)),
+        (('N2', 0.1), ('O2', 0.9)),
+        (('N2', 0.78084), ('O2', 0.209476), ('Ar', 0.009365), ('CO2', 0.000319)),
+        (('H2', 0.5), ('CO', 0.5)),
+        (('CO2', 0.25), ('H2O', 0.25), ('N2', 0.5)),
+        (('CH4', 0.2), ('O2', 0.8)),
+        (('Ar', 1.0),),
+    ]
+    rows = []
+    with ThermochemicalCalculator() as calc:
+        for composition in cases:
+            mixture = Mixture(tuple(
+                (calc.get_available_species(n,exact_match=True)[0].id,x)
+                for n,x in composition))
+            for grid in ((300.,1500.), (300.,3000.), (300.,6000.), (300.,2000.,6000.)):
+                exact = calc._exact_mixture(mixture, grid)
+                if len(exact) == len(grid)-1:
+                    continue
+                fits = _refit_intervals(exact, grid, calc.r_ref)
+                mesh, stats = _verify_refit(exact, fits, calc.r_ref, _PILOT_LIMITS)
+                rows.append({'composition':composition, 'grid':grid,
+                             'samples':len(mesh),
+                             'metrics':[asdict(v) for v in stats]})
+    return rows
+
+
+_PILOT_LIMITS = ((0.01, 1e-3), (10., 1e-3), (0.01, 1e-4))
+
+
 def main():
     parser = argparse.ArgumentParser(description='PyGlenn thermodynamic audits')
     parser.add_argument('--gibbs', action='store_true', help='Print phase audit as JSON')
-    if parser.parse_args().gibbs:
+    parser.add_argument('--refit', action='store_true', help='Print NASA-9 refit pilot as JSON')
+    args = parser.parse_args()
+    if args.refit:
+        print(json.dumps(refit_audit(), indent=2, allow_nan=False))
+        return
+    if args.gibbs:
         logging.getLogger('pyglenn').setLevel(logging.WARNING)
         print(json.dumps(gibbs_audit(), indent=2, allow_nan=False))
         return

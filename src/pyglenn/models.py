@@ -288,3 +288,17 @@ class PhaseTransition:
     delta_h: float | None = None
     delta_s: float | None = None
     gibbs_residual: float | None = None
+
+
+@dataclass(frozen=True)
+class PropertyError:
+    """Sampled molar errors for one refitted property, in SI units."""
+
+    property_name: str
+    atol: float
+    rtol: float
+    max_absolute_error: float
+    max_relative_error: float | None
+    near_zero_absolute_error: float | None
+    rmse: float
+    passed: bool

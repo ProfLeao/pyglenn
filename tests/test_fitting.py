@@ -278,3 +278,27 @@ def test_explicit_modes_reject_ambiguous_references() -> None:
             fn(t, cp, *args, mode='other')
         with pytest.warns(DeprecationWarning, match='Omitting mode'):
             fn(t, cp, *args)
+
+
+def test_validation_samples_internal_extremum_and_both_sides() -> None:
+    from dataclasses import replace
+
+    from pyglenn import IntervalData
+    from pyglenn.fitting import _verify_refit
+
+    # delta Cp/R = (T - 425)^2 - 125^2 over [300,550].
+    zero = NASACoefficients(*([0.0] * 9))
+    coeff = replace(zero, a3=165000.0, a4=-850.0, a5=1.0)
+    a = IntervalData(1, 300.0, 550.0, None, zero)
+    b = IntervalData(2, 550.0, 700.0, None, zero)
+    grid, stats = _verify_refit(
+        (a, b),
+        (replace(a, coefficients=coeff), b),
+        1.0,
+        ((15000.0, 0.0), (1e12, 0.0), (1e12, 0.0)),
+    )
+    assert grid.count(550.0) == 2
+    assert min(abs(t - 425.0) for t in grid) < 1e-8
+    assert stats[0].max_absolute_error == pytest.approx(15625.0)
+    assert stats[0].near_zero_absolute_error == pytest.approx(15625.0)
+    assert stats[0].max_relative_error is None and not stats[0].passed

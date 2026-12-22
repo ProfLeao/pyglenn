@@ -332,6 +332,50 @@ Evidence: `NASA/TP-2002-211556, standard states and Appendix C (TiN)
 in the JSON output. The catalogue in the builder is keyed to the
 LF-normalized input digest and is not exhaustive.
 
+Fixed-composition refit pilot
+==============================
+
+Run ``python docs/audit/audit_code.py --refit`` with the source package
+on the Python path. The pilot covers two nitrogen/oxygen ratios, dry air,
+syngas, wet combustion products, methane/oxygen and a pure argon control.
+Each input loses the 1000 K boundary. Three requests use one interval
+starting at 300 K. A fourth uses a new boundary at 2000 K.
+
+The experimental limits are additive absolute and relative terms:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Property
+     - Absolute
+     - Relative
+   * - Cp
+     - 0.01 J/(mol K)
+     - 0.001
+   * - H
+     - 10 J/mol
+     - 0.001
+   * - S
+     - 0.01 J/(mol K)
+     - 0.0001
+
+The pilot accepted 7/7 up to 1500 K, 5/7 up to 3000 K, 1/7 up to 6000 K
+and 7/7 with the 2000 K split up to 6000 K. A second uniform check with
+1001 points per smooth piece agreed on all 28 classifications. These are
+approximation budgets for the selected cases, not experimental uncertainty
+or an accuracy guarantee for every application.
+
+Fitting uses 64 interior midpoints per common subinterval. Verification
+uses 33 Chebyshev-Lobatto nodes on each piece, both limits of each join,
+adjacent floating-point values and numerical roots of the derivative
+polynomials for the signed errors. Bisect near sign changes and local
+peaks of normalized error above 1e-6, for up to eight rounds. Stop when
+no eligible segment exceeds one millionth of its piece width or no new
+point is available. Report sampled maxima and unweighted RMSE on this grid.
+Near zero, where the absolute tolerance dominates, report absolute error
+separately and omit these points from relative maxima. For a zero relative
+tolerance, use the absolute tolerance as the near-zero scale.
+
 References
 ==========
 

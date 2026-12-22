@@ -8,15 +8,17 @@ constants so that the NASA-9 enthalpy convention is satisfied exactly.
 
 from __future__ import annotations
 
+import math
 import warnings
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from functools import wraps
+from itertools import pairwise
 from typing import ParamSpec, TypeVar
 
 import numpy as np
 
-from .database import R_GLENN
-from .models import NASACoefficients
+from .database import R_GLENN, ThermoDBQuery
+from .models import IntervalData, NASACoefficients, PropertyError
 
 __all__ = ['fit_nasa7', 'fit_nasa7_multi', 'fit_nasa9', 'fit_nasa9_multi']
 
@@ -527,3 +529,190 @@ def _legacy_name(func: Callable[_P, _T]) -> Callable[_P, _T]:
 
 fit_nasa7 = _legacy_name(fit_nasa9)
 fit_nasa7_multi = _legacy_name(fit_nasa9_multi)
+
+
+def _properties(c: NASACoefficients, t: float, r: float) -> tuple[float, float, float]:
+    values = (
+        r * ThermoDBQuery.calculate_cp(c, t),
+        r * t * ThermoDBQuery.calculate_h(c, t),
+        r * ThermoDBQuery.calculate_s(c, t),
+    )
+    if not all(math.isfinite(v) for v in values):
+        raise ValueError('non-finite thermodynamic property')
+    return values
+
+
+def _refit_intervals(
+    exact: tuple[IntervalData, ...], grid: tuple[float, ...], r: float
+) -> tuple[IntervalData, ...]:
+    """Fit interior midpoint samples. Anchor to the exact reference branch."""
+    temperatures: list[float] = []
+    cp: list[float] = []
+    for part in exact:
+        for k in range(64):
+            t = part.temp_min + (part.temp_max - part.temp_min) * ((k + 0.5) / 64)
+            temperatures.append(t)
+            cp.append(_properties(part.coefficients, t, r)[0])
+    anchor = min(max(298.15, grid[0]), grid[-1])
+    base = next(i.coefficients for i in exact if anchor <= i.temp_max)
+    _, h, s = _properties(base, anchor, r)
+    fits: tuple[NASACoefficients, ...]
+    if len(grid) == 2:
+        fits = (
+            fit_nasa9(
+                temperatures,
+                cp,
+                mode='absolute',
+                t_ref=anchor,
+                h_ref=h,
+                s_ref=s,
+                r_ref=r,
+            ),
+        )
+    else:
+        fits = fit_nasa9_multi(
+            temperatures,
+            cp,
+            grid[1:-1],
+            mode='absolute',
+            t_ref=anchor,
+            h_ref=h,
+            s_ref=s,
+            r_ref=r,
+        )
+    return tuple(
+        IntervalData(i + 1, grid[i], grid[i + 1], None, c) for i, c in enumerate(fits)
+    )
+
+
+def _stationary(
+    source: NASACoefficients, fit: NASACoefficients, a: float, b: float
+) -> set[float]:
+    """Candidate extrema of Cp error and of H/S error on one smooth piece."""
+    # T^2 delta Cp and T^3 delta Cp' are polynomials in u=T/scale.
+    # d(delta H)/dT = delta Cp and d(delta S)/dT = delta Cp / T.
+    scale = math.sqrt(a) * math.sqrt(b)
+    delta = [
+        (getattr(fit, f'a{i}') - getattr(source, f'a{i}')) * scale ** (i - 3)
+        for i in range(1, 8)
+    ]
+    points = set()
+    for polynomial in (delta, [v * (i - 2) for i, v in enumerate(delta)]):
+        for root in np.polynomial.polynomial.polyroots(polynomial):
+            if abs(root.imag) < 1e-9 and a < root.real * scale < b:
+                points.add(float(root.real * scale))
+    return points
+
+
+_Triple = tuple[float, float, float]
+
+
+def _sample_piece(
+    source: NASACoefficients,
+    fit: NASACoefficients,
+    a: float,
+    b: float,
+    r: float,
+    limits: tuple[tuple[float, float], ...],
+) -> Iterator[tuple[float, _Triple, _Triple]]:
+    points = {a, b, math.nextafter(a, b), math.nextafter(b, a)}
+    points.update(_stationary(source, fit, a, b))
+    points.update(
+        a + (b - a) * ((1 - math.cos(math.pi * k / 32)) / 2) for k in range(1, 32)
+    )
+    cache: dict[
+        float, tuple[tuple[float, float, float], tuple[float, float, float]]
+    ] = {}
+
+    def sample(t: float) -> tuple[_Triple, _Triple]:
+        if t not in cache:
+            target = _properties(source, t, r)
+            approx = _properties(fit, t, r)
+            diff = (
+                approx[0] - target[0],
+                approx[1] - target[1],
+                approx[2] - target[2],
+            )
+            if not all(math.isfinite(v) for v in diff):
+                raise ValueError('non-finite refit error')
+            cache[t] = (target, diff)
+        return cache[t]
+
+    # Refine near zero crossings and local maxima of the tolerance ratio.
+    def scores(t: float) -> tuple[float, ...]:
+        ref, err = sample(t)
+        return tuple(
+            abs(e) / max(atol + rtol * abs(q), 1e-300)
+            for q, e, (atol, rtol) in zip(ref, err, limits, strict=True)
+        )
+
+    for _ in range(8):
+        nodes = sorted(points)
+        ratios = [scores(t) for t in nodes]
+        new = set()
+        for j, (left, right) in enumerate(pairwise(nodes)):
+            if right - left <= (b - a) * 1e-6:
+                continue
+            v1, e1 = sample(left)
+            v2, e2 = sample(right)
+            if any(x * y < 0 for x, y in zip(v1, v2, strict=True)) or any(
+                x * y < 0 and max(ratios[j][i], ratios[j + 1][i]) > 1e-6
+                for i, (x, y) in enumerate(zip(e1, e2, strict=True))
+            ):
+                new.add(left + (right - left) / 2)
+            for k in (j, j + 1):
+                if 0 < k < len(nodes) - 1 and any(
+                    ratios[k][i] > max(1e-6, ratios[k - 1][i], ratios[k + 1][i])
+                    for i in range(3)
+                ):
+                    new.add(left + (right - left) / 2)
+        if not new - points:
+            break
+        points.update(new)
+    for t in sorted(points):
+        ref, err = sample(t)
+        yield t, ref, err
+
+
+def _verify_refit(
+    exact: tuple[IntervalData, ...],
+    fitted: tuple[IntervalData, ...],
+    r: float,
+    limits: tuple[tuple[float, float], ...],
+) -> tuple[tuple[float, ...], tuple[PropertyError, ...]]:
+    """Measure each smooth piece separately, including both one-sided endpoints."""
+    temperatures: list[float] = []
+    targets: list[tuple[float, float, float]] = []
+    errors: list[tuple[float, float, float]] = []
+    for part in exact:
+        a, b = part.temp_min, part.temp_max
+        source = part.coefficients
+        fit = next(
+            i.coefficients for i in fitted if i.temp_min <= a and b <= i.temp_max
+        )
+        for t, target, diff in _sample_piece(source, fit, a, b, r, limits):
+            temperatures.append(t)
+            targets.append(target)
+            errors.append(diff)
+    results = []
+    for j, name in enumerate(('cp', 'h', 's')):
+        atol, rtol = limits[j]
+        ref = np.abs(np.asarray(targets)[:, j])
+        err = np.abs(np.asarray(errors)[:, j])
+        near = ref <= (atol / rtol if rtol else atol)
+        relative = err[~near] / ref[~near]
+        peak = float(err.max())
+        rms = peak * math.sqrt(float(np.mean((err / peak) ** 2))) if peak else 0.0
+        results.append(
+            PropertyError(
+                name,
+                atol,
+                rtol,
+                peak,
+                float(relative.max()) if relative.size else None,
+                float(err[near].max()) if near.any() else None,
+                rms,
+                bool(np.all(err <= atol + rtol * ref)),
+            )
+        )
+    return tuple(temperatures), tuple(results)
