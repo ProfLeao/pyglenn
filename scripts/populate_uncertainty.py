@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import json
 import math
 import sys
 from pathlib import Path
@@ -139,6 +140,28 @@ def main(argv: list[str] | None = None) -> int:
                 'source': 'extrapolated',
             }
         )
+
+    # Keep pointwise reference data independent of the historical summaries.
+    data = json.loads((DEFAULT_CSV.parent / 'shomate_reference.json').read_text('utf8'))
+    assert query.conn is not None
+    with query.conn as conn:
+        conn.execute('BEGIN')
+        conn.execute("""CREATE TABLE IF NOT EXISTS shomate_v1 (
+            species_id INTEGER REFERENCES species(id), source TEXT NOT NULL,
+            lo REAL, hi REAL, a REAL,b REAL,c REAL,d REAL,e REAL,f REAL,g REAL,h REAL,
+            PRIMARY KEY(species_id,lo), CHECK(lo>0 AND hi>lo))""")
+        for name, entry in data['species'].items():
+            match = conn.execute('SELECT id FROM species WHERE name=? AND phase=?',
+                                 (name, entry['phase'])).fetchone()
+            if match is None:
+                continue
+            conn.execute('DELETE FROM shomate_v1 WHERE species_id=?', (match[0],))
+            for interval in entry['ranges']:
+                values = [interval[k] for k in ('Tmin','Tmax',*'ABCDEFGH')]
+                if not all(map(math.isfinite, values)):
+                    raise ValueError(name)
+                conn.execute('INSERT INTO shomate_v1 VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
+                             (match[0], data['source'], *values))
 
     written = query.populate_uncertainty(validated_rows + extrapolated_rows)
 

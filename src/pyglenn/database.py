@@ -280,6 +280,17 @@ class ThermoDBQuery:
     # ------------------------------------------------------------------
     # Species uncertainty (UQ-1, additive)
     # ------------------------------------------------------------------
+    def _shomate(self, species_id: int) -> list[sqlite3.Row]:
+        if self.conn is None:
+            raise RuntimeError('Database not connected')
+        if not self.conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='shomate_v1'"
+        ).fetchone():
+            return []
+        return self.conn.execute(
+            'SELECT * FROM shomate_v1 WHERE species_id=? ORDER BY lo', (species_id,)
+        ).fetchall()
+
     def _uncertainty_table_exists(self) -> bool:
         """Return whether this database has the additive uncertainty table."""
         if self.cursor is None:

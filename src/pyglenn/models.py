@@ -351,3 +351,18 @@ class MixtureCoefficients:
 
     def to_dict(self) -> dict[str, Any]:
         return {**asdict(self), 'is_exact': self.is_exact}
+
+
+@dataclass(frozen=True)
+class DiscrepancyResult:
+    """Signed PyGlenn minus reference in molar SI. H is relative to 298.15 K."""
+
+    species_id: int
+    temperature: float
+    status: str
+    source: str | None = None
+    reason: str | None = None
+    delta_cp: float | None = None
+    delta_h: float | None = None
+    delta_s: float | None = None
+    reference_interval: tuple[float, float] | None = None

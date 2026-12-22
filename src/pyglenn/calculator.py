@@ -27,6 +27,7 @@ import numpy as np
 from .database import R_GLENN, R_UNIVERSAL, ThermoDBQuery
 from .fitting import _properties, _refit_intervals, _refit_limits, _verify_refit
 from .models import (
+    DiscrepancyResult,
     IntervalData,
     MixedProperties,
     Mixture,
@@ -520,6 +521,51 @@ class ThermochemicalCalculator:
                 )
             )
         return results
+
+    def discrepancy(self, species_id: int, temperature: float) -> DiscrepancyResult:
+        """Compare Cp, sensible H and S with the local Shomate transcription."""
+        p = self.calculate_properties(species_id, temperature)
+        rows = self.db._shomate(species_id)
+        if not rows:
+            return DiscrepancyResult(
+                species_id, temperature, 'unavailable', reason='No Shomate reference'
+            )
+        for row in rows:
+            if row['lo'] <= temperature <= row['hi']:
+                break
+        else:
+            return DiscrepancyResult(
+                species_id,
+                temperature,
+                'unavailable',
+                rows[0]['source'],
+                'Outside Shomate domain',
+            )
+        try:
+            anchor = self.calculate_properties(species_id, 298.15)
+        except TemperatureOutOfRangeError:
+            return DiscrepancyResult(
+                species_id,
+                temperature,
+                'unavailable',
+                row['source'],
+                'Missing 298.15 K anchor',
+            )
+        t = temperature / 1000
+        a, b, c, d, e, f, g, h = (row[k] for k in 'abcdefgh')
+        cp = a + b * t + c * t**2 + d * t**3 + e / t**2
+        dh = 1000 * (a * t + b * t**2 / 2 + c * t**3 / 3 + d * t**4 / 4 - e / t + f - h)
+        s = a * math.log(t) + b * t + c * t**2 / 2 + d * t**3 / 3 - e / (2 * t**2) + g
+        return DiscrepancyResult(
+            species_id,
+            temperature,
+            'available',
+            row['source'],
+            delta_cp=p.cp - cp,
+            delta_h=p.h_relative - anchor.h_relative - dh,
+            delta_s=p.s - s,
+            reference_interval=(row['lo'], row['hi']),
+        )
 
     def uncertainty(self, species_id: int, temperature: float) -> dict[str, Any] | None:
         """Return the per-species uncertainty envelope (UQ-1), if populated.

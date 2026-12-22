@@ -244,3 +244,48 @@ def test_calculator_uncertainty_requires_connection(db_path: Path) -> None:
     calc = ThermochemicalCalculator(db_file=str(db_path))
     with pytest.raises(DatabaseNotConnectedError):
         calc.uncertainty(1, 1000.0)
+
+
+def test_discrepancy_domain(tmp_path: Path) -> None:
+    import shutil
+
+    from pyglenn import __file__ as package
+    from scripts.populate_uncertainty import main
+
+    path = tmp_path / 'test.db'
+    shutil.copy(Path(package).parent / 'data' / 'thermo.db', path)
+    assert main(['--db', str(path)]) == 0
+    with ThermochemicalCalculator(str(path)) as calc:
+
+        def sid(name: str) -> int:
+            return calc.get_available_species(name, exact_match=True)[0].id
+
+        i = sid('CO2')
+        a = calc.discrepancy(i, 1000)
+        b = calc.discrepancy(i, 1500)
+        p = calc.calculate_properties(i, 1000)
+        assert a.source and 'NIST' in a.source and a.delta_cp != b.delta_cp
+        assert a.delta_cp == pytest.approx(
+            p.cp - (24.99735 + 55.18696 - 33.69137 + 7.948387 - 0.136638)
+        )
+        assert a.delta_h == pytest.approx(
+            p.h_relative
+            - calc.calculate_properties(i, 298.15).h_relative
+            - 1000
+            * (
+                24.99735
+                + 55.18696 / 2
+                - 33.69137 / 3
+                + 7.948387 / 4
+                + 0.136638
+                - 403.6075
+                + 393.5224
+            ),
+            abs=1,
+        )
+        assert a.delta_s == pytest.approx(
+            p.s - (55.18696 - 33.69137 / 2 + 7.948387 / 3 + 0.136638 / 2 + 228.2431)
+        )
+        assert calc.discrepancy(i, 1200).reference_interval == (298, 1200)
+        assert calc.discrepancy(sid('H2O'), 499).reason
+        assert calc.discrepancy(sid('He'), 500).status == 'unavailable'
