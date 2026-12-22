@@ -358,3 +358,42 @@ def test_mc_budgets(db_path: Path) -> None:
         )
         mc = calc.uncertainty(1, 500, model=custom, monte_carlo=cfg).monte_carlo
         assert mc and mc.distribution == 'custom'
+
+
+def test_bundled_covariance_lookup(tmp_path: Path) -> None:
+    import json
+    import shutil
+
+    import numpy as np
+
+    from pyglenn import CoefficientModel
+    from pyglenn import __file__ as package
+
+    path = tmp_path / 'uq.db'
+    shutil.copy(Path(package).parent / 'data' / 'thermo.db', path)
+    with ThermochemicalCalculator(str(path)) as calc:
+        i = calc.get_available_species('O2', exact_match=True)[0].id
+        assert calc.discrepancy(i, 500).status == 'available'
+        assert calc.uncertainty(i, 500, model=None).reason
+        conn = calc.db.conn
+        assert conn
+        m = CoefficientModel(np.eye(9), 'test')
+        conn.execute(
+            """INSERT INTO coefficient_covariances
+            SELECT record_id,ordinal,?,?,?,? FROM phase_intervals i
+            JOIN temperature_intervals t ON i.interval_id=t.id
+            WHERE t.species_id=? AND t.interval_number=1""",
+            (
+                m.source,
+                json.dumps(m.parameter_order),
+                json.dumps(m.units),
+                json.dumps(m.covariance),
+                i,
+            ),
+        )
+        result = calc.uncertainty(i, 500, model=None)
+        assert result.origin == 'database' and result.source == 'test'
+        assert result.std == calc.uncertainty(i, 500, model=m).std
+        assert calc.uncertainty(i, 2000, model=None).reason
+        conn.execute("UPDATE coefficient_covariances SET units='[]'")
+        assert calc.uncertainty(i, 500, model=None).reason

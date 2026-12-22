@@ -35,7 +35,7 @@ def _setup_logging(verbose: bool = False) -> None:
 def cmd_build(args: argparse.Namespace) -> None:
     """Build the SQLite database from thermo.inp."""
     print('=' * 70)
-    print('CONVERTING thermo.inp → SQLite3')
+    print('CONVERTING thermo.inp -> SQLite3')
     print('=' * 70)
 
     builder = ThermoDBBuilder(args.input, args.output)

@@ -573,6 +573,31 @@ class ThermoDBQuery:
                 "SELECT COUNT(*) FROM species WHERE phase_detail = 'solid'"
             )
 
+        tables = {
+            row[0]
+            for row in cur.execute("SELECT name FROM sqlite_master WHERE type='table'")
+        }
+        for table in (
+            'phase_records',
+            'phase_intervals',
+            'phase_transitions',
+            'coefficient_covariances',
+            'shomate_v1',
+        ):
+            if table in tables:
+                counts[table] = _scalar(f'SELECT COUNT(*) FROM {table}')
+        if 'shomate_v1' in tables and _scalar("""
+                SELECT COUNT(*) FROM shomate_v1 r
+                LEFT JOIN species s ON s.id=r.species_id
+                WHERE s.id IS NULL OR trim(r.source)='' OR r.lo<=0 OR r.lo>=r.hi
+                OR r.a+r.b+r.c+r.d+r.e+r.f+r.g+r.h IS NULL"""):
+            errors.append('Invalid Shomate reference')
+        if 'phase_intervals' in tables and _scalar("""
+            SELECT COUNT(*) FROM phase_intervals i
+            LEFT JOIN temperature_intervals t ON t.id=i.interval_id
+            WHERE i.interval_id IS NOT NULL AND
+            (t.id IS NULL OR i.temp_min!=t.temp_min OR i.temp_max!=t.temp_max)"""):
+            errors.append('Inconsistent phase interval')
         if self._uncertainty_table_exists():
             counts['uncertainty_rows'] = _scalar(
                 'SELECT COUNT(*) FROM species_uncertainty'
