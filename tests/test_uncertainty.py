@@ -320,3 +320,41 @@ def test_joint_moments(db_path: Path) -> None:
             CoefficientModel(np.eye(9), 'bad', units=('SI',))
         with pytest.raises(ValueError):
             CoefficientModel(np.eye(9), 'bad', parameter_order=('a2',))
+
+
+def test_mc_budgets(db_path: Path) -> None:
+    import numpy as np
+
+    from pyglenn import CoefficientModel, MonteCarloConfig
+
+    a = np.zeros((9, 9))
+    a[2, 2] = 1
+    model = CoefficientModel(a, 'pilot', distribution='normal')
+    with ThermochemicalCalculator(str(db_path)) as calc:
+        cfg = MonteCarloConfig(42, 10001, quantiles=(0.5,))
+        p = calc.uncertainty(1, 500, model=model, monte_carlo=cfg)
+        mc = p.monte_carlo
+        assert mc and mc.converged is None and mc.batches == 10
+        assert mc == calc.uncertainty(1, 500, model=model, monte_carlo=cfg).monte_carlo
+        assert dict(mc.estimates)['std'] == pytest.approx(p.std, rel=0.025)
+        assert dict(mc.estimates)['q0.5'] == pytest.approx(p.mean, abs=150)
+        for tol, expected, n in [(1e9, True, 100), (0, False, 233)]:
+            cfg = MonteCarloConfig(
+                41,
+                233,
+                batch_size=50,
+                min_samples=99,
+                targets=(('mean', tol, 0), ('std', tol, 0)),
+            )
+            mc = calc.uncertainty(1, 500, model=model, monte_carlo=cfg).monte_carlo
+            assert mc and mc.converged is expected and mc.samples_per_replicate == n
+            assert min(dict(mc.standard_errors)['mean']) > 0
+        with pytest.raises(ValueError):
+            calc.uncertainty(
+                1, 500, model=CoefficientModel(a, 'pilot'), monte_carlo=cfg
+            )
+        custom = CoefficientModel(
+            a, 'binary', sampler=lambda rng, n: rng.choice([-1, 1], (n, 1)) * a[2]
+        )
+        mc = calc.uncertainty(1, 500, model=custom, monte_carlo=cfg).monte_carlo
+        assert mc and mc.distribution == 'custom'

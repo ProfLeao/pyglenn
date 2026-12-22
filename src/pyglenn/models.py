@@ -8,7 +8,7 @@ with :func:`dataclasses.asdict` (or the ``to_dict`` convenience method).
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass
 from typing import Any
 
@@ -382,8 +382,15 @@ class CoefficientModel:
     source: str
     parameter_order: tuple[str, ...] = _ORDER
     units: tuple[str, ...] = _UNITS
+    distribution: str | None = None
+    sampler: Callable[[np.random.Generator, int], np.ndarray] | None = None
 
     def __post_init__(self) -> None:
+        if self.distribution not in (None, 'normal') or (
+            self.sampler is not None
+            and (self.distribution or not callable(self.sampler))
+        ):
+            raise ValueError('Choose either normal or a custom joint sampler')
         if not isinstance(self.source, str) or not self.source.strip():
             raise ValueError('Missing covariance source')
         if self.parameter_order != _ORDER or self.units != _UNITS:
@@ -432,3 +439,55 @@ class UncertaintyResult:
     mean: tuple[float, ...] | None = None
     covariance: tuple[tuple[float, ...], ...] | None = None
     std: tuple[float, ...] | None = None
+    monte_carlo: MonteCarloResult | None = None
+
+
+@dataclass(frozen=True)
+class MonteCarloConfig:
+    """Per-replicate budget. Targets are (estimator, atol, rtol) triples."""
+
+    seed: int
+    max_samples: int
+    batch_size: int = 1024
+    replicates: int = 4
+    min_samples: int = 2
+    targets: tuple[tuple[str, float, float], ...] = ()
+    quantiles: tuple[float, ...] = ()
+
+    def __post_init__(self) -> None:
+        for x in (
+            self.seed,
+            self.max_samples,
+            self.batch_size,
+            self.replicates,
+            self.min_samples,
+        ):
+            if type(x) is not int or x < 0:
+                raise ValueError('Expected nonnegative integers')
+        if (
+            self.batch_size < 1
+            or self.replicates < 2
+            or not 2 <= self.min_samples <= self.max_samples
+        ):
+            raise ValueError('Invalid Monte Carlo budget')
+        if any(not 0 < q < 1 for q in self.quantiles):
+            raise ValueError('Invalid quantile')
+        keys = {'mean', 'std', 'variance', *(f'q{q}' for q in self.quantiles)}
+        for k, a, r in self.targets:
+            if k not in keys or not all(math.isfinite(v) and v >= 0 for v in (a, r)):
+                raise ValueError('Invalid precision target')
+        object.__setattr__(self, 'targets', tuple(tuple(t) for t in self.targets))
+        object.__setattr__(self, 'quantiles', tuple(self.quantiles))
+
+
+@dataclass(frozen=True)
+class MonteCarloResult:
+    """Replicate-average estimates and standard errors, each in Cp/H/S order."""
+
+    config: MonteCarloConfig
+    distribution: str
+    samples_per_replicate: int
+    batches: int
+    converged: bool | None
+    estimates: tuple[tuple[str, tuple[float, ...]], ...]
+    standard_errors: tuple[tuple[str, tuple[float, ...]], ...]

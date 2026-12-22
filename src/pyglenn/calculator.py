@@ -33,6 +33,8 @@ from .models import (
     MixedProperties,
     Mixture,
     MixtureCoefficients,
+    MonteCarloConfig,
+    MonteCarloResult,
     NASACoefficients,
     PhaseRecord,
     PhaseTransition,
@@ -53,6 +55,80 @@ def _jacobian(t: float, r: float) -> np.ndarray:
             [-1 / t, math.log(t), t, t**2 / 2, t**3 / 3, t**4 / 4, t**5 / 5, 1, 0],
             [-0.5 / t**2, -1 / t, math.log(t), t, t**2 / 2, t**3 / 3, t**4 / 4, 0, 1],
         ]
+    )
+
+
+def _simulate(
+    model: CoefficientModel, cfg: MonteCarloConfig, j: np.ndarray, nominal: np.ndarray
+) -> MonteCarloResult:
+    """Merge block moments of deviations. Only empirical quantiles need storage."""
+    if model.distribution is None and model.sampler is None:
+        raise ValueError('Specify a joint distribution or sampler')
+    factor = model._factor()
+    rngs = [
+        np.random.default_rng(s)
+        for s in np.random.SeedSequence(cfg.seed).spawn(cfg.replicates)
+    ]
+    means = np.zeros((cfg.replicates, 3))
+    sums = np.zeros_like(means)
+    history: list[list[np.ndarray]] = [[] for _ in rngs]
+    n = batches = 0
+    converged = None
+    estimates: dict[str, np.ndarray] = {}
+    errors: dict[str, np.ndarray] = {}
+    while n < cfg.max_samples:
+        size = min(cfg.batch_size, cfg.max_samples - n)
+        for i, rng in enumerate(rngs):
+            draws = (
+                rng.standard_normal((size, 9)) @ factor.T
+                if model.sampler is None
+                else np.asarray(model.sampler(rng, size), dtype=float)
+            )
+            if draws.shape != (size, 9) or not np.isfinite(draws).all():
+                raise ValueError('Expected finite joint errors of shape (n,9)')
+            y = draws @ j.T
+            avg = y.mean(axis=0)
+            diff = avg - means[i]
+            sums[i] += np.sum((y - avg) ** 2, axis=0) + diff**2 * (
+                n * size / (n + size)
+            )
+            means[i] += diff * (size / (n + size))
+            if cfg.quantiles:
+                history[i].append(y)
+        n += size
+        batches += 1
+        if n < cfg.min_samples or (not cfg.targets and n < cfg.max_samples):
+            continue
+        variance = sums / (n - 1)
+        stats = {
+            'mean': means + nominal,
+            'variance': variance,
+            'std': np.sqrt(variance),
+        }
+        if cfg.quantiles:
+            data = np.stack([np.concatenate(blocks) for blocks in history])
+            for q in cfg.quantiles:
+                stats[f'q{q}'] = np.quantile(data, q, axis=1) + nominal
+        for key, values in stats.items():
+            estimates[key] = values.mean(axis=0)
+            errors[key] = values.std(axis=0, ddof=1) / math.sqrt(cfg.replicates)
+            if not np.isfinite([estimates[key], errors[key]]).all():
+                raise ValueError('Nonfinite simulation results')
+        if cfg.targets:
+            converged = all(
+                np.all(errors[k] <= a + r * abs(estimates[k]))
+                for k, a, r in cfg.targets
+            )
+            if converged:
+                break
+    return MonteCarloResult(
+        cfg,
+        model.distribution or 'custom',
+        n,
+        batches,
+        converged,
+        tuple((k, tuple(map(float, v))) for k, v in estimates.items()),
+        tuple((k, tuple(map(float, v))) for k, v in errors.items()),
     )
 
 
@@ -590,14 +666,26 @@ class ThermochemicalCalculator:
 
     @overload
     def uncertainty(
-        self, species_id: int, temperature: float, *, model: CoefficientModel | None
+        self,
+        species_id: int,
+        temperature: float,
+        *,
+        model: CoefficientModel | None,
+        monte_carlo: MonteCarloConfig | None = None,
     ) -> UncertaintyResult: ...
 
     def uncertainty(
-        self, species_id: int, temperature: float, *, model: object = _OMITTED
+        self,
+        species_id: int,
+        temperature: float,
+        *,
+        model: object = _OMITTED,
+        monte_carlo: MonteCarloConfig | None = None,
     ) -> UncertaintyResult | dict[str, Any] | None:
         """Propagate joint covariance. Explicit None requests a database model."""
         if model is _OMITTED:
+            if monte_carlo is not None:
+                raise TypeError('Monte Carlo requires an explicit model')
             warnings.warn(
                 'Legacy summary is deprecated. Use discrepancy() '
                 'or uncertainty(..., model=None) for UQ.',
@@ -636,7 +724,7 @@ class ThermochemicalCalculator:
         cov = mapped @ mapped.T
         if not np.isfinite(cov).all():
             raise ValueError('Nonfinite propagated covariance')
-        return UncertaintyResult(
+        result = UncertaintyResult(
             species_id,
             temperature,
             origin,
@@ -646,6 +734,16 @@ class ThermochemicalCalculator:
             covariance=tuple(tuple(map(float, row)) for row in cov),
             std=tuple(map(float, np.sqrt(cov.diagonal()))),
         )
+
+        if monte_carlo is None:
+            return result
+        simulation = _simulate(
+            model,
+            monte_carlo,
+            _jacobian(temperature, self.r_ref),
+            np.array(result.mean),
+        )
+        return replace(result, monte_carlo=simulation)
 
     def _legacy_summary(
         self, species_id: int, temperature: float
