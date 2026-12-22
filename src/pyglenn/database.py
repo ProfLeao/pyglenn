@@ -6,6 +6,7 @@ Provides SQLite access, species lookup, and NASA polynomial calculations.
 
 from __future__ import annotations
 
+import json
 import logging
 import math
 import sqlite3
@@ -15,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from .models import (
+    CoefficientModel,
     DatabaseStats,
     IntervalData,
     NASACoefficients,
@@ -280,6 +282,35 @@ class ThermoDBQuery:
     # ------------------------------------------------------------------
     # Species uncertainty (UQ-1, additive)
     # ------------------------------------------------------------------
+    def _coefficient_model(
+        self, species_id: int, number: int
+    ) -> CoefficientModel | None:
+        if self.conn is None:
+            raise RuntimeError('Database not connected')
+        if not self.conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND "
+            "name='coefficient_covariances'"
+        ).fetchone():
+            return None
+        rows = self.conn.execute(
+            """SELECT c.* FROM coefficient_covariances c
+            JOIN phase_intervals i USING(record_id,ordinal)
+            JOIN temperature_intervals t ON t.id=i.interval_id
+            WHERE t.species_id=? AND t.interval_number=?""",
+            (species_id, number),
+        ).fetchall()
+        if not rows:
+            return None
+        if len(rows) != 1:
+            raise ValueError('Ambiguous source')
+        row = rows[0]
+        return CoefficientModel(
+            json.loads(row['matrix_json']),
+            row['source'],
+            tuple(json.loads(row['parameter_order'])),
+            tuple(json.loads(row['units'])),
+        )
+
     def _shomate(self, species_id: int) -> list[sqlite3.Row]:
         if self.conn is None:
             raise RuntimeError('Database not connected')

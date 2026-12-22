@@ -20,13 +20,14 @@ from collections.abc import Mapping, Sequence
 from dataclasses import fields, replace
 from importlib import resources
 from itertools import groupby, pairwise
-from typing import Any
+from typing import Any, overload
 
 import numpy as np
 
 from .database import R_GLENN, R_UNIVERSAL, ThermoDBQuery
 from .fitting import _properties, _refit_intervals, _refit_limits, _verify_refit
 from .models import (
+    CoefficientModel,
     DiscrepancyResult,
     IntervalData,
     MixedProperties,
@@ -38,7 +39,22 @@ from .models import (
     SpeciesData,
     SpeciesInfo,
     ThermoProperties,
+    UncertaintyResult,
 )
+
+_OMITTED = object()
+
+
+def _jacobian(t: float, r: float) -> np.ndarray:
+    """Exact partials for dimensional Cp, H and S at fixed temperature."""
+    return r * np.array(
+        [
+            [t**-2, t**-1, 1, t, t**2, t**3, t**4, 0, 0],
+            [-1 / t, math.log(t), t, t**2 / 2, t**3 / 3, t**4 / 4, t**5 / 5, 1, 0],
+            [-0.5 / t**2, -1 / t, math.log(t), t, t**2 / 2, t**3 / 3, t**4 / 4, 0, 1],
+        ]
+    )
+
 
 logger = logging.getLogger(__name__)
 
@@ -567,29 +583,73 @@ class ThermochemicalCalculator:
             reference_interval=(row['lo'], row['hi']),
         )
 
-    def uncertainty(self, species_id: int, temperature: float) -> dict[str, Any] | None:
-        """Return the per-species uncertainty envelope (UQ-1), if populated.
+    @overload
+    def uncertainty(
+        self, species_id: int, temperature: float
+    ) -> dict[str, Any] | None: ...
 
-        The envelope is a temperature-independent summary of the error between
-        pyglenn and NIST-JANAF (Cp/H relative error, S absolute error). The
-        requested ``temperature`` is validated against the species' valid
-        range but does not change the returned values.
+    @overload
+    def uncertainty(
+        self, species_id: int, temperature: float, *, model: CoefficientModel | None
+    ) -> UncertaintyResult: ...
 
-        Args:
-            species_id: Database ID of the species.
-            temperature: Temperature in Kelvin (only validated for range).
+    def uncertainty(
+        self, species_id: int, temperature: float, *, model: object = _OMITTED
+    ) -> UncertaintyResult | dict[str, Any] | None:
+        """Propagate joint covariance. Explicit None requests a database model."""
+        if model is _OMITTED:
+            warnings.warn(
+                'Legacy summary is deprecated. Use discrepancy() '
+                'or uncertainty(..., model=None) for UQ.',
+                DeprecationWarning,
+                stacklevel=2,
+            )
+            return self._legacy_summary(species_id, temperature)
+        p = self.calculate_properties(species_id, temperature)
+        origin = 'external'
+        if model is None:
+            origin = 'database'
+            interval = self.db.get_species_for_temperature(species_id, temperature)
+            assert interval is not None
+            try:
+                model = self.db._coefficient_model(species_id, interval.interval_number)
+            except (ValueError, TypeError, OverflowError, np.linalg.LinAlgError):
+                return UncertaintyResult(
+                    species_id,
+                    temperature,
+                    origin,
+                    'unavailable',
+                    'Invalid or ambiguous database covariance',
+                )
+            if model is None:
+                return UncertaintyResult(
+                    species_id,
+                    temperature,
+                    origin,
+                    'unavailable',
+                    'No documented covariance for this interval',
+                )
+        if not isinstance(model, CoefficientModel):
+            raise TypeError('Expected CoefficientModel or None')
+        # J L (J L)^T avoids cancellation for nearly singular covariance.
+        mapped = _jacobian(temperature, self.r_ref) @ model._factor()
+        cov = mapped @ mapped.T
+        if not np.isfinite(cov).all():
+            raise ValueError('Nonfinite propagated covariance')
+        return UncertaintyResult(
+            species_id,
+            temperature,
+            origin,
+            'available',
+            source=model.source,
+            mean=(p.cp, p.h_relative, p.s),
+            covariance=tuple(tuple(map(float, row)) for row in cov),
+            std=tuple(map(float, np.sqrt(cov.diagonal()))),
+        )
 
-        Returns:
-            Dict with the envelope fields and ``source``
-            (``'nist-janaf'`` for validated species, ``'extrapolated'``
-            otherwise), or None when the uncertainty table is not populated.
-
-        Raises:
-            DatabaseNotConnectedError: If not connected to database.
-            SpeciesNotFoundError: If species_id is not in the database.
-            TemperatureOutOfRangeError: If temperature is outside the
-                species' valid intervals.
-        """
+    def _legacy_summary(
+        self, species_id: int, temperature: float
+    ) -> dict[str, Any] | None:
         if not self._connected:
             raise DatabaseNotConnectedError(
                 'uncertainty called without database connection'

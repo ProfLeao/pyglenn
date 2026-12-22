@@ -8,9 +8,11 @@ with :func:`dataclasses.asdict` (or the ``to_dict`` convenience method).
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
 from typing import Any
+
+import numpy as np
 
 
 @dataclass(frozen=True)
@@ -366,3 +368,67 @@ class DiscrepancyResult:
     delta_h: float | None = None
     delta_s: float | None = None
     reference_interval: tuple[float, float] | None = None
+
+
+_ORDER = ('a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7', 'b1', 'b2')
+_UNITS = ('K^2', 'K', '1', 'K^-1', 'K^-2', 'K^-3', 'K^-4', 'K', '1')
+
+
+@dataclass(frozen=True)
+class CoefficientModel:
+    """Joint errors centered on the active NASA-9 coefficients."""
+
+    covariance: Sequence[Sequence[float]] | np.ndarray
+    source: str
+    parameter_order: tuple[str, ...] = _ORDER
+    units: tuple[str, ...] = _UNITS
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.source, str) or not self.source.strip():
+            raise ValueError('Missing covariance source')
+        if self.parameter_order != _ORDER or self.units != _UNITS:
+            raise ValueError('Expected canonical NASA-9 order and kelvin units')
+        a = np.asarray(self.covariance, dtype=float)
+        if a.shape != (9, 9) or not np.isfinite(a).all() or (a.diagonal() < 0).any():
+            raise ValueError(
+                'Expected finite 9 by 9 covariance with nonnegative variances'
+            )
+        object.__setattr__(
+            self, 'covariance', tuple(tuple(map(float, row)) for row in a)
+        )
+        self._factor()
+
+    def _factor(self) -> np.ndarray:
+        """Check PSD on the correlation scale, retaining singular models."""
+        a = np.asarray(self.covariance)
+        d = np.sqrt(a.diagonal())
+        if np.any(a[d == 0]) or np.any(a[:, d == 0]):
+            raise ValueError('Nonzero covariance for a constant coefficient')
+        scale = np.where(d == 0, 1, d)
+        with np.errstate(over='ignore', invalid='ignore'):
+            corr = a / scale[:, None] / scale
+        if (
+            not np.isfinite(corr).all()
+            or np.max(abs(corr)) > 1 + 1e-12
+            or not np.allclose(corr, corr.T, rtol=0, atol=1e-12)
+        ):
+            raise ValueError('Invalid or asymmetric correlation')
+        values, vectors = np.linalg.eigh((corr + corr.T) / 2)
+        if values.min() < -1e-12:
+            raise ValueError('Covariance must be positive semidefinite')
+        return d[:, None] * vectors * np.sqrt(values.clip(min=0))
+
+
+@dataclass(frozen=True)
+class UncertaintyResult:
+    """Fixed-temperature moments in order Cp, H, S (molar SI)."""
+
+    species_id: int
+    temperature: float
+    origin: str
+    status: str
+    reason: str | None = None
+    source: str | None = None
+    mean: tuple[float, ...] | None = None
+    covariance: tuple[tuple[float, ...], ...] | None = None
+    std: tuple[float, ...] | None = None

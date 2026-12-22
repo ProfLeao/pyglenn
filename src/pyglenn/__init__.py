@@ -20,6 +20,7 @@ from .calculator import (
 from .database import R_GLENN, R_UNIVERSAL, R, ThermoDBQuery
 from .fitting import fit_nasa7, fit_nasa7_multi, fit_nasa9, fit_nasa9_multi
 from .models import (
+    CoefficientModel,
     DatabaseStats,
     DiscrepancyResult,
     IntervalData,
@@ -33,11 +34,14 @@ from .models import (
     SpeciesData,
     SpeciesInfo,
     ThermoProperties,
+    UncertaintyResult,
 )
 
 __all__ = [
     'CompositionError',
     'DiscrepancyResult',
+    'CoefficientModel',
+    'UncertaintyResult',
     'DatabaseStats',
     'DatabaseNotConnectedError',
     'IntervalData',

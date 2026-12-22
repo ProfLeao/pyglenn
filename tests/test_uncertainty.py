@@ -289,3 +289,34 @@ def test_discrepancy_domain(tmp_path: Path) -> None:
         assert calc.discrepancy(i, 1200).reference_interval == (298, 1200)
         assert calc.discrepancy(sid('H2O'), 499).reason
         assert calc.discrepancy(sid('He'), 500).status == 'unavailable'
+
+
+def test_joint_moments(db_path: Path) -> None:
+    import numpy as np
+
+    from pyglenn import CoefficientModel
+
+    v = np.array([0, 0, 1, 0, 0, 0, 0, 2, -1])
+    with ThermochemicalCalculator(str(db_path)) as calc:
+        with pytest.warns(DeprecationWarning):
+            assert calc.uncertainty(1, 500) is None
+        assert calc.uncertainty(1, 500, model=None).reason
+        m = CoefficientModel(np.outer(v, v), 'synthetic')
+        result = calc.uncertainty(1, 500, model=m)
+        assert result.origin == 'external'
+        w = calc.r_ref * np.array([1, 502, np.log(500) - 1])
+        np.testing.assert_allclose(result.covariance, np.outer(w, w))
+        assert result.std == pytest.approx(abs(w))
+        for bad in [
+            np.eye(8),
+            -np.eye(9),
+            np.triu(np.ones((9, 9))),
+            np.full((9, 9), np.inf),
+            2 * np.ones((9, 9)) - np.eye(9),
+        ]:
+            with pytest.raises(ValueError):
+                CoefficientModel(bad, 'bad')
+        with pytest.raises(ValueError):
+            CoefficientModel(np.eye(9), 'bad', units=('SI',))
+        with pytest.raises(ValueError):
+            CoefficientModel(np.eye(9), 'bad', parameter_order=('a2',))
