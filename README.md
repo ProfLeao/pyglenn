@@ -170,7 +170,10 @@ connection. Missing or unusable metadata triggers the `R_UNIVERSAL` fallback.
 
 ## Citing
 
-If you use pyglenn in your research, please cite it as:
+Record the installed version and the DOI of the archive used for the
+calculation. For an unreleased checkout, include the Git commit and the
+source of any custom database. The following BibTeX entry identifies the
+July 2026 archive. The 0.6.0 candidate has no assigned DOI in this checkout.
 
 ```bibtex
 @software{goncalves_leao_junior_2026_21324586,

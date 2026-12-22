@@ -73,7 +73,9 @@ Download the one-page quick reference:
 Citing
 ======
 
-If you use pyglenn in your research, please cite it as:
+Cite the archive corresponding to the version used. Include the Git
+commit for an unreleased checkout and identify any custom dataset.
+The entry below describes the July 2026 archive and predates 0.6.0.
 
 .. code-block:: bibtex
 
