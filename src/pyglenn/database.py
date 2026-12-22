@@ -6,6 +6,7 @@ Provides SQLite access, species lookup, and NASA polynomial calculations.
 
 from __future__ import annotations
 
+import json
 import logging
 import math
 import sqlite3
@@ -15,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from .models import (
+    CoefficientModel,
     DatabaseStats,
     IntervalData,
     NASACoefficients,
@@ -34,6 +36,60 @@ GAS_CONSTANT_REF_KEY = 'gas_constant_ref'
 GAS_CONSTANT_REF_SOURCE_KEY = 'gas_constant_ref_source'
 GAS_CONSTANT_REF_VALUE = '8.314510'  # canonical text form of R_GLENN
 R_GLENN_SOURCE = 'NASA Glenn/CEA thermo.inp (CODATA 1986)'
+
+
+def _migrate_phase_schema(conn: sqlite3.Connection) -> None:
+    """Add provenance without rewriting legacy species or assigning guessed links."""
+    conn.execute('SAVEPOINT phase_schema')
+    try:
+        conn.execute("""CREATE TABLE IF NOT EXISTS phase_schema (
+            id INTEGER PRIMARY KEY CHECK(id = 1), version INTEGER NOT NULL
+        )""")
+        conn.execute('INSERT OR IGNORE INTO phase_schema VALUES (1, 1)')
+        if (
+            conn.execute('SELECT version FROM phase_schema WHERE id=1').fetchone()[0]
+            != 1
+        ):
+            raise ValueError('Unsupported phase schema version')
+        conn.execute("""CREATE TABLE IF NOT EXISTS phase_records (
+            id INTEGER PRIMARY KEY, species_id INTEGER REFERENCES species(id),
+            dataset TEXT NOT NULL, source_line INTEGER NOT NULL,
+            name TEXT NOT NULL, phase_code INTEGER NOT NULL, phase_detail TEXT,
+            composition TEXT NOT NULL, reference_code TEXT NOT NULL,
+            comments TEXT NOT NULL, raw_record TEXT NOT NULL,
+            UNIQUE(dataset, source_line)
+        )""")
+        conn.execute("""CREATE INDEX IF NOT EXISTS records_by_species
+                        ON phase_records(species_id)""")
+        conn.execute("""CREATE TABLE IF NOT EXISTS phase_intervals (
+            record_id INTEGER NOT NULL REFERENCES phase_records(id),
+            ordinal INTEGER NOT NULL,
+            interval_id INTEGER REFERENCES temperature_intervals(id),
+            temp_min REAL NOT NULL, temp_max REAL NOT NULL,
+            PRIMARY KEY(record_id, ordinal), CHECK(temp_min < temp_max)
+        )""")
+        conn.execute("""CREATE TABLE IF NOT EXISTS phase_transitions (
+            lower_id INTEGER NOT NULL REFERENCES phase_records(id),
+            upper_id INTEGER NOT NULL REFERENCES phase_records(id),
+            temperature REAL NOT NULL CHECK(temperature > 0),
+            pressure_pa REAL CHECK(pressure_pa > 0),
+            kind TEXT NOT NULL, evidence TEXT,
+            PRIMARY KEY(lower_id, upper_id, temperature),
+            CHECK(lower_id != upper_id)
+        )""")
+        conn.execute("""CREATE TABLE IF NOT EXISTS coefficient_covariances (
+            record_id INTEGER NOT NULL, ordinal INTEGER NOT NULL,
+            source TEXT NOT NULL, parameter_order TEXT NOT NULL,
+            units TEXT NOT NULL, matrix_json TEXT NOT NULL,
+            PRIMARY KEY(record_id, ordinal, source),
+            FOREIGN KEY(record_id, ordinal)
+                REFERENCES phase_intervals(record_id, ordinal)
+        )""")
+    except BaseException:
+        conn.execute('ROLLBACK TO phase_schema')
+        raise
+    finally:
+        conn.execute('RELEASE phase_schema')
 
 
 class ThermoDBQuery:
@@ -145,6 +201,54 @@ class ThermoDBQuery:
         )
         return R_UNIVERSAL
 
+    def migrate_phase_schema(self) -> None:
+        """Explicitly add empty phase tables. Reimport source data to populate."""
+        if self.conn is None:
+            raise RuntimeError('Database not connected')
+        _migrate_phase_schema(self.conn)
+
+    def _phase_rows(self, species_id: int) -> list[sqlite3.Row]:
+        """Fetch source blocks without assuming the extension exists."""
+        if self.conn is None:
+            raise RuntimeError('Database not connected')
+        if not self.conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='phase_schema'"
+        ).fetchone():
+            return []
+        return self.conn.execute(
+            """SELECT r.*,i.ordinal,i.interval_id,i.temp_min,i.temp_max
+               FROM phase_records r JOIN phase_intervals i ON i.record_id=r.id
+               WHERE r.species_id=? ORDER BY r.dataset,r.source_line,i.ordinal""",
+            (species_id,),
+        ).fetchall()
+
+    def _phase_boundaries(self, species_id: int) -> list[sqlite3.Row]:
+        """Return the specific endpoints, even when a species has repeated fits."""
+        if self.conn is None:
+            raise RuntimeError('Database not connected')
+        return self.conn.execute(
+            """SELECT t.*,a.name AS lower_name,b.name AS upper_name,
+                      a.dataset,a.composition AS lower_composition,
+                      b.composition AS upper_composition,b.dataset AS upper_dataset,
+                      l.interval_id AS left_fit,r.interval_id AS right_fit
+               FROM phase_transitions t
+               JOIN phase_records a ON a.id=t.lower_id
+               JOIN phase_records b ON b.id=t.upper_id
+               JOIN phase_intervals l ON l.record_id=a.id AND l.temp_max=t.temperature
+               JOIN phase_intervals r ON r.record_id=b.id AND r.temp_min=t.temperature
+               WHERE a.species_id=? OR b.species_id=?
+               ORDER BY t.temperature,t.lower_id,t.upper_id""",
+            (species_id, species_id),
+        ).fetchall()
+
+    def _phase_fit(self, interval_id: int | None) -> NASACoefficients | None:
+        if self.conn is None:
+            raise RuntimeError('Database not connected')
+        row = self.conn.execute(
+            'SELECT * FROM coefficients WHERE interval_id=?', (interval_id,)
+        ).fetchone()
+        return NASACoefficients.from_mapping(row) if row else None
+
     def migrate_metadata(self) -> None:
         """Add canonical dataset metadata to a connected legacy database.
 
@@ -176,8 +280,48 @@ class ThermoDBQuery:
         self.conn.commit()
 
     # ------------------------------------------------------------------
-    # Species uncertainty (UQ-1, additive)
+    # Legacy comparison statistics
     # ------------------------------------------------------------------
+    def _coefficient_model(
+        self, species_id: int, number: int
+    ) -> CoefficientModel | None:
+        if self.conn is None:
+            raise RuntimeError('Database not connected')
+        if not self.conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND "
+            "name='coefficient_covariances'"
+        ).fetchone():
+            return None
+        rows = self.conn.execute(
+            """SELECT c.* FROM coefficient_covariances c
+            JOIN phase_intervals i USING(record_id,ordinal)
+            JOIN temperature_intervals t ON t.id=i.interval_id
+            WHERE t.species_id=? AND t.interval_number=?""",
+            (species_id, number),
+        ).fetchall()
+        if not rows:
+            return None
+        if len(rows) != 1:
+            raise ValueError('Ambiguous source')
+        row = rows[0]
+        return CoefficientModel(
+            json.loads(row['matrix_json']),
+            row['source'],
+            tuple(json.loads(row['parameter_order'])),
+            tuple(json.loads(row['units'])),
+        )
+
+    def _shomate(self, species_id: int) -> list[sqlite3.Row]:
+        if self.conn is None:
+            raise RuntimeError('Database not connected')
+        if not self.conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='shomate_v1'"
+        ).fetchone():
+            return []
+        return self.conn.execute(
+            'SELECT * FROM shomate_v1 WHERE species_id=? ORDER BY lo', (species_id,)
+        ).fetchall()
+
     def _uncertainty_table_exists(self) -> bool:
         """Return whether this database has the additive uncertainty table."""
         if self.cursor is None:
@@ -216,7 +360,7 @@ class ThermoDBQuery:
         self.conn.commit()
 
     def populate_uncertainty(self, rows: Sequence[dict[str, Any]]) -> int:
-        """Insert or replace per-species uncertainty envelopes.
+        """Insert or replace historical per-species comparison statistics.
 
         Args:
             rows: Mappings keyed by the ``species_uncertainty`` columns;
@@ -260,7 +404,7 @@ class ThermoDBQuery:
         return len(rows)
 
     def get_uncertainty(self, species_id: int) -> dict[str, Any] | None:
-        """Return the stored uncertainty envelope for a species, if present.
+        """Return the historical comparison summary for a species, if present.
 
         Args:
             species_id: Database ID of the species.
@@ -429,6 +573,31 @@ class ThermoDBQuery:
                 "SELECT COUNT(*) FROM species WHERE phase_detail = 'solid'"
             )
 
+        tables = {
+            row[0]
+            for row in cur.execute("SELECT name FROM sqlite_master WHERE type='table'")
+        }
+        for table in (
+            'phase_records',
+            'phase_intervals',
+            'phase_transitions',
+            'coefficient_covariances',
+            'shomate_v1',
+        ):
+            if table in tables:
+                counts[table] = _scalar(f'SELECT COUNT(*) FROM {table}')
+        if 'shomate_v1' in tables and _scalar("""
+                SELECT COUNT(*) FROM shomate_v1 r
+                LEFT JOIN species s ON s.id=r.species_id
+                WHERE s.id IS NULL OR trim(r.source)='' OR r.lo<=0 OR r.lo>=r.hi
+                OR r.a+r.b+r.c+r.d+r.e+r.f+r.g+r.h IS NULL"""):
+            errors.append('Invalid Shomate reference')
+        if 'phase_intervals' in tables and _scalar("""
+            SELECT COUNT(*) FROM phase_intervals i
+            LEFT JOIN temperature_intervals t ON t.id=i.interval_id
+            WHERE i.interval_id IS NOT NULL AND
+            (t.id IS NULL OR i.temp_min!=t.temp_min OR i.temp_max!=t.temp_max)"""):
+            errors.append('Inconsistent phase interval')
         if self._uncertainty_table_exists():
             counts['uncertainty_rows'] = _scalar(
                 'SELECT COUNT(*) FROM species_uncertainty'
@@ -801,7 +970,7 @@ class ThermoDBQuery:
     def calculate_cp(
         coeffs: NASACoefficients | dict[str, float], temperature: float
     ) -> float:
-        """Calculate Cp(T)/R using NASA-7 polynomial coefficients.
+        """Calculate Cp(T)/R using NASA-9 polynomial coefficients.
 
         Args:
             coeffs: Dict with keys a1-a7.
@@ -826,7 +995,7 @@ class ThermoDBQuery:
     def calculate_h(
         coeffs: NASACoefficients | dict[str, float], temperature: float
     ) -> float:
-        """Calculate H°(T)/RT using NASA-7 polynomial coefficients.
+        """Calculate H°(T)/RT using NASA-9 polynomial coefficients.
 
         Args:
             coeffs: Dict with keys a1-a7, b1.
@@ -852,7 +1021,7 @@ class ThermoDBQuery:
     def calculate_s(
         coeffs: NASACoefficients | dict[str, float], temperature: float
     ) -> float:
-        """Calculate S°(T)/R using NASA-7 polynomial coefficients.
+        """Calculate S°(T)/R using NASA-9 polynomial coefficients.
 
         Args:
             coeffs: Dict with keys a1-a7, b2.

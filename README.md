@@ -1,29 +1,44 @@
-# pyglenn — Thermochemical Properties Calculator
+# pyglenn thermochemical property calculator
 
 [![CI](https://github.com/ProfLeao/pyglenn/actions/workflows/ci.yml/badge.svg)](https://github.com/ProfLeao/pyglenn/actions/workflows/ci.yml)
 [![Docs](https://github.com/ProfLeao/pyglenn/actions/workflows/docs.yml/badge.svg)](https://profleao.github.io/pyglenn)
 [![PyPI](https://img.shields.io/pypi/v/pyglenn.svg)](https://pypi.org/project/pyglenn/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](https://opensource.org/licenses/MIT)
 
-Computes **Cp(T)**, **H°(T)**, **S°(T)** from NASA polynomial coefficients stored in a SQLite database, converted from FORTRAN `thermo.inp` files.
+pyglenn evaluates Cp(T), H°(T) and S°(T) from NASA-9 polynomials. The SQLite catalog ships with the package and can be rebuilt from a fixed-width `thermo.inp` file.
 
-**Author:** Dr. Reginaldo G. Leão Jr. — [prof.reginaldo.leao@gmail.com](mailto:prof.reginaldo.leao@gmail.com)
+Author: Dr. Reginaldo G. Leão Jr., [prof.reginaldo.leao@gmail.com](mailto:prof.reginaldo.leao@gmail.com)
 
-📖 **Documentation:** [profleao.github.io/pyglenn](https://profleao.github.io/pyglenn)
+📖 Documentation: [profleao.github.io/pyglenn](https://profleao.github.io/pyglenn)
 
 ## Features
 
 - Parse NASA-format `thermo.inp` (FORTRAN Appendix C) → SQLite3 database
-- Query species by name, phase, molecular weight
+- Look up species by name and inspect phase and molecular weight
 - Filter condensed species by solid vs liquid (`phase_detail`)
 - Calculate Cp(T), H°(T), S°(T) at any valid temperature
 - Sensible enthalpy, analytical dCp/dT and Cp/Cv (γ)
 - Mixture properties (molar and mass basis) for a fixed composition
 - Enthalpy of formation lookup
-- Per-species uncertainty estimates validated against NIST-JANAF
+- Temperature-specific Shomate differences for 18 species and fixed-temperature covariance propagation
 - Enthalpy change between two temperatures
 - Command-line interface
 - 2,035 species, 3,795 temperature intervals
+
+## Migrating to 0.6.0
+
+Use `fit_nasa9` or `fit_nasa9_multi` with an explicit mode. Absolute fits need
+both enthalpy and entropy anchors. The old names remain aliases in 0.6.x.
+For fixed composition, `calc.mixture_coefficients(mixture)` preserves the
+required boundaries. Use `calc.ideal_gas_mixture_properties` for gas mixing
+entropy and pressure corrections.
+
+Call `calc.discrepancy(sid, T)` for signed differences. Check `status` before
+using values. Pass `model=None` to `calc.uncertainty` to query the database
+for documented covariance. The release contains no such matrices. Supply
+a `CoefficientModel` for external assumptions. Omitting the model returns
+the deprecated historical summary. See the [usage guide](docs/source/usage.rst)
+for units, Monte Carlo settings and migration examples.
 
 ## Installation
 
@@ -49,18 +64,18 @@ conda install conda-forge::pyglenn
 
 ## Quick Start
 
-The database is **bundled with the package** — no manual build step needed.
+The Python calculator reads the database shipped with the package.
 
 ### Python API
 
 ```python
 from pyglenn import ThermochemicalCalculator
 
-# No need to specify a DB file — uses the bundled thermo.db
+# Open the bundled database
 calc = ThermochemicalCalculator()
 calc.connect()
 
-# Find O2 (exact match — returns only O2, not Be3N2 or Al2O2)
+# Find O2 (exact match)
 species = calc.get_available_species('O2', exact_match=True)
 o2 = species[0]
 
@@ -73,7 +88,7 @@ print(f"S° = {props.s:.3f} J/(mol·K)")
 calc.close()
 ```
 
-Or use the **context manager** for automatic cleanup:
+Or use the context manager for automatic cleanup:
 
 ```python
 from pyglenn import ThermochemicalCalculator
@@ -106,17 +121,28 @@ print(f"cp_mass         = {mix.cp_mass:.2f} J/(kg·K)")
 
 ### CLI
 
+From the repository root, pass the database path explicitly.
+
 ```bash
-pyglenn query -s O2
+pyglenn query -d src/pyglenn/data/thermo.db -s O2
 ```
+
+The command searches by substring and displays properties for the first
+match. For a specific species, use the exact Python lookup above.
+Without `-d` the CLI looks for `thermo.db` in the current directory. A
+connection failure can print an error with a zero exit status.
 
 ### Rebuilding the database
 
-Only needed if the database is corrupted or you modify ``thermo.inp`` manually:
+To create a separate database from the source checkout, choose a fresh path.
 
 ```bash
-pyglenn build -i thermo.inp -o thermo.db
+pyglenn build -i src/pyglenn/data/thermo.inp -o my.db
+pyglenn validate -d my.db
 ```
+
+The release process also loads the Shomate ranges and historical summaries.
+See [the release checklist](RELEASE_CHECKLIST.md) for both steps.
 
 ## Database Structure
 
@@ -124,10 +150,14 @@ pyglenn build -i thermo.inp -o thermo.db
 |---|---|
 | `species` | Chemical species (name, formula, phase, MW, ΔH°f) |
 | `temperature_intervals` | Valid T ranges per species |
-| `coefficients` | NASA-7 polynomial coefficients (a1–a7, b1, b2) |
+| `coefficients` | NASA-9 polynomial coefficients (a1–a7, b1, b2) |
 | `file_metadata` | Global file metadata |
 | `metadata` | Dataset metadata, including its reference gas constant |
-| `species_uncertainty` | Per-species error budget and its source |
+| `phase_records` and `phase_intervals` | Original source blocks and their interval mappings |
+| `phase_transitions` | Candidates and documented transition evidence |
+| `coefficient_covariances` | Optional joint models by source and interval |
+| `shomate_v1` | Shomate reference intervals |
+| `species_uncertainty` | Deprecated aggregate comparison statistics |
 
 ## Gas Constants
 
@@ -135,12 +165,15 @@ pyglenn build -i thermo.inp -o thermo.db
 remains available through the compatibility alias `R`. NASA Glenn/CEA
 polynomials in newly built databases declare their fitted reference constant as
 `R_GLENN = 8.314510 J/(mol·K)` in SQLite metadata. The calculator reads that
-value automatically when it connects; legacy databases fall back to
-`R_UNIVERSAL` until explicitly migrated.
+value on connection. Writable legacy databases can acquire metadata on
+connection. Missing or unusable metadata triggers the `R_UNIVERSAL` fallback.
 
 ## Citing
 
-If you use pyglenn in your research, please cite it as:
+Record the installed version and the DOI of the archive used for the
+calculation. For an unreleased checkout, include the Git commit and the
+source of any custom database. The following BibTeX entry identifies the
+July 2026 archive. The 0.6.0 candidate has no assigned DOI in this checkout.
 
 ```bibtex
 @software{goncalves_leao_junior_2026_21324586,
@@ -160,7 +193,7 @@ A PDF of the paper is available at
 
 ## Requirements
 
-- Python ≥ 3.10
+- Python ≥ 3.10 (tested on 3.10 through 3.14)
 - NumPy ≥ 1.21
 - SQLite3 (stdlib)
 
@@ -171,4 +204,4 @@ development setup, checks, and release process.
 
 ## License
 
-MIT — see [LICENSE](LICENSE) file.
+MIT license. See [LICENSE](LICENSE).

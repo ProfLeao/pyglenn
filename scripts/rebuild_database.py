@@ -85,6 +85,10 @@ def main(argv: list[str] | None = None) -> int:
         gate_failures.append(
             f"coefficients {counts['total_coeff_sets']} != {EXPECTED_COEFFS}"
         )
+    for key, expected in [('phase_records', 2085), ('phase_intervals', 3795),
+                          ('phase_transitions', 423), ('coefficient_covariances', 0)]:
+        if counts.get(key) != expected:
+            gate_failures.append(f'{key} {counts.get(key)} != {expected}')
     if gate_failures:
         print('ERROR: release gates failed', file=sys.stderr)
         for failure in gate_failures:

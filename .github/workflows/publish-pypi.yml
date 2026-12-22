@@ -1,58 +1,164 @@
-# .github/workflows/publish.yml
 name: Publish to PyPI
 
 on:
   release:
     types: [published]
 
+permissions: {}
+
+concurrency:
+  group: pypi-${{ github.event.release.tag_name }}
+  cancel-in-progress: false
+
+env:
+  UV_VERSION: "0.14.0"
+
 jobs:
+  build:
+    if: github.event.release.prerelease == false
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      artifact: ${{ steps.bundle.outputs.name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify stable tag and main ancestry
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        shell: python
+        run: |
+          import os
+          import re
+          import subprocess
+
+          tag = os.environ["TAG"]
+          sha = os.environ["GITHUB_SHA"]
+          if not re.fullmatch(r"v(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}", tag):
+              raise SystemExit("Expected a stable vX.Y.Z tag")
+          target = subprocess.check_output(
+              ["git", "rev-parse", "--verify", "refs/tags/" + tag + "^{commit}"], text=True
+          ).strip()
+          if target != sha:
+              raise SystemExit("Tag no longer points to the release commit")
+          subprocess.run(["git", "merge-base", "--is-ancestor", sha,
+                          "refs/remotes/origin/main"], check=True)
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: false
+
+      - name: Build the sdist and its wheel
+        run: |
+          uv build --no-sources
+          uvx twine check --strict dist/*
+
+      - name: Check distribution metadata and bundled data
+        shell: python
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          import os
+          import tarfile
+          import zipfile
+          from email.parser import BytesParser
+          from pathlib import Path
+
+          version = os.environ["TAG"][1:]
+          stem = f"pyglenn-{version}"
+          wheel = Path(f"dist/{stem}-py3-none-any.whl")
+          sdist = Path(f"dist/{stem}.tar.gz")
+          if set(Path("dist").glob("[!.]*")) != {wheel, sdist}:
+              raise SystemExit(f"Expected only {wheel} and {sdist}")
+
+          def check(metadata, read):
+              info = BytesParser().parsebytes(metadata)
+              if (info["Name"], info["Version"]) != ("pyglenn", version):
+                  raise SystemExit("Distribution metadata does not match the release")
+              for item in ("py.typed", "data/thermo.db", "data/thermo.inp"):
+                  if read(item) != (Path("src/pyglenn") / item).read_bytes():
+                      raise SystemExit(f"Bundled file differs from source: {item}")
+
+          with tarfile.open(sdist) as source:
+              check(source.extractfile(f"{stem}/PKG-INFO").read(),
+                    lambda item: source.extractfile(f"{stem}/src/pyglenn/{item}").read())
+          with zipfile.ZipFile(wheel) as binary:
+              check(binary.read(f"{stem}.dist-info/METADATA"),
+                    lambda item: binary.read(f"pyglenn/{item}"))
+
+      - id: bundle
+        run: echo "name=dist-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.bundle.outputs.name }}
+          path: |
+            dist/*.whl
+            dist/*.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+
   test:
-    name: Test — ${{ matrix.os }}
+    needs: build
     runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest]
+        python: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+        include:
+          - os: windows-latest
+            python: "3.14"
+          - os: macos-latest
+            python: "3.14"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
 
-      - name: Install uv
-        uses: astral-sh/setup-uv@v4
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: false
 
-      - name: Install dev deps and test
-        run: uv sync --extra dev && uv run pytest
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.build.outputs.artifact }}
+          path: dist
+
+      - name: Test the installed wheel without the checkout's src directory
+        shell: bash
+        run: |
+          mkdir -p verify/docs
+          cp -R tests scripts verify/
+          cp -R docs/audit verify/docs/
+          cd verify
+          uv run --no-project --isolated --python "${{ matrix.python }}" \
+            --with pytest --with ../dist/*.whl python -m pytest -q -o pythonpath= tests
 
   publish:
-    needs: test
+    needs: [build, test]
     runs-on: ubuntu-latest
-    environment: pypi
-
+    environment:
+      name: pypi
+      url: https://pypi.org/project/pyglenn/
     permissions:
-      id-token: write   # required for trusted publishing
-
+      id-token: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.build.outputs.artifact }}
+          path: dist
 
-      - name: Install uv
-        uses: astral-sh/setup-uv@v4
-
-      - name: Check if version is already on PyPI
-        id: pypi-check
-        run: |
-          VERSION="${{ github.event.release.tag_name }}"
-          VERSION="${VERSION#v}"
-          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
-          if curl -fsS "https://pypi.org/pypi/pyglenn/${VERSION}/json" > /dev/null 2>&1; then
-            echo "already_published=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "already_published=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Build package
-        run: uv build
-
-      - name: Publish to PyPI
-        if: steps.pypi-check.outputs.already_published != 'true'
-        run: uv publish
-        # Uses trusted publishing via OIDC — no token stored in secrets needed
-        # Configure at pypi.org/manage/account/publishing/
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          attestations: true

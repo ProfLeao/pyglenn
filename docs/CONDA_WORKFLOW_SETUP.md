@@ -1,11 +1,12 @@
-# Conda Workflow Setup — Lessons Learned
+# Histórico de publicação Conda
 
-Configuração do workflow `publish-conda.yml` para publicar pacotes no
-[Anaconda.org](https://anaconda.org/prof_reginaldo_leao).
+O exemplo abaixo documenta uma automação anterior de envio ao canal
+pessoal. O arquivo `.github/workflows/publish-conda.yml` não integra a
+candidata 0.6.0. A receita mantida no repositório está em
+[meta.yaml](../conda.recipe/meta.yaml). O fluxo de publicação no PyPI
+segue o [checklist de release](../RELEASE_CHECKLIST.md).
 
----
-
-## Arquivo final: `.github/workflows/publish-conda.yml`
+## Exemplo histórico
 
 ```yaml
 name: Publish to Anaconda
@@ -17,7 +18,7 @@ on:
 
 jobs:
   build-conda:
-    name: Build — ${{ matrix.os }}
+    name: Build, ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -77,11 +78,11 @@ jobs:
 ## Problemas enfrentados e soluções
 
 ### 1. `conda build` não encontrado
-**Erro:** `conda: error: argument COMMAND: invalid choice: 'build'`
+Erro: `conda: error: argument COMMAND: invalid choice: 'build'`
 
-**Causa:** O pacote `conda-build` não vem junto com o `conda`. Precisa ser instalado separadamente.
+Causa: O pacote `conda-build` não vem junto com o `conda`. Precisa ser instalado separadamente.
 
-**Solução:** Instalar explicitamente com canal `conda-forge`:
+Solução: Instalar explicitamente com canal `conda-forge`:
 ```yaml
 - name: Install conda-build
   shell: bash -el {0}
@@ -94,11 +95,11 @@ Também adicionar `activate-environment: base` no `setup-miniconda`.
 ---
 
 ### 2. Action `anaconda/actions@v0` não encontrada
-**Erro:** `Unable to resolve action 'anaconda/actions@v0', unable to find version 'v0'`
+Erro: `Unable to resolve action 'anaconda/actions@v0', unable to find version 'v0'`
 
-**Causa:** Path incorreto e tag inexistente.
+Causa: Path incorreto e tag inexistente.
 
-**Solução:** Usar o path completo com tag específica:
+Solução: Usar o path completo com tag específica:
 ```yaml
 uses: anaconda/actions/upload-package@v0.3.1   # ✅ correto
 #  anaconda/actions@v0                           # ❌ errado (faltou /upload-package)
@@ -110,48 +111,32 @@ Tags disponíveis: `v0.1.0`, `v0.1.1`, `v0.2.0`, `v0.2.1`, `v0.2.2`, `v0.2.3`, `
 ---
 
 ### 3. `--user` não é opção válida no `anaconda upload`
-**Erro:** `No such option: --user`
+Erro: `No such option: --user`
 
-**Causa:** O CLI `anaconda` (anaconda-client) não aceita `--user` — o usuário é identificado pelo token.
+Causa: O CLI `anaconda` (anaconda-client) não aceita `--user`, o usuário é identificado pelo token.
 
-**Solução:** Remover `--user` e usar apenas `anaconda upload ./dist/*.conda`.  
+Solução: Remover `--user` e usar apenas `anaconda upload ./dist/*.conda`.
 (Mais tarde substituído pela action oficial, que usa `channel:` em vez de `--user`.)
 
 ---
 
 ### 4. Token não resolvido (401 Unauthorized)
-**Erro:** `Unauthorized: ('Authorization header was not given', 401)`
+Erro: `Unauthorized: ('Authorization header was not given', 401)`
 
-**Causas identificadas:**
-- Secret estava em **Environment secrets**, não em **Repository secrets**.  
+Causas identificadas:
+- Secret estava em Environment secrets, não em Repository secrets.
   → Environment secrets só são acessíveis se o job declarar `environment:`.
 - Token gerado no Anaconda.org estava expirado/inválido.
 
-**Solução:**
-1. Mover o secret `ANACONDA_ORG_TOKEN` para **Repository secrets**  
+Solução:
+1. Mover o secret `ANACONDA_ORG_TOKEN` para Repository secrets
    (Settings → Secrets and variables → Actions → Repository secrets)
-2. Gerar novo token em: **https://anaconda.org/prof_reginaldo_leao/settings/access**
+2. Gerar novo token em: https://anaconda.org/prof_reginaldo_leao/settings/access
 
 ---
 
-### 5. Evitar disparar workflow do PyPI durante testes
-**Problema:** Ambos os workflows (`publish-pypi.yml` e `publish-conda.yml`) disparam com tags `v*`.  
-Correções no workflow do conda exigiam vários pushes de tag, republicando indevidamente no PyPI.
+### 5. Gatilhos de publicação
 
-**Solução:** Durante os testes, renomear temporariamente o workflow do PyPI:
-```bash
-mv .github/workflows/publish-pypi.yml .github/workflows/_publish-pypi.yml
-```
-Depois restaurar. (Os arquivos foram renomeados permanentemente para `publish-pypi.yml` e `publish-conda.yml`.)
-
----
-
-## Checklist para configurar do zero
-
-1. [ ] Criar token em https://anaconda.org/prof_reginaldo_leao/settings/access (Allow uploads)
-2. [ ] Adicionar token como **Repository secret** `ANACONDA_ORG_TOKEN` no GitHub
-3. [ ] Garantir `activate-environment: base` no `setup-miniconda`
-4. [ ] Instalar `conda-build` com `-c conda-forge` explícito
-5. [ ] Usar `anaconda/actions/upload-package@v0.3.1` (não `@v0`)
-6. [ ] `channel:` = username do Anaconda.org (`prof_reginaldo_leao`)
-7. [ ] Versão no `conda.recipe/meta.yaml` sincronizada com `pyglenn/__init__.py`
+Os problemas de publicação simultânea descritos na configuração antiga
+ocorriam quando os dois fluxos respondiam a tags. O workflow atual
+`publish-pypi.yml` responde à publicação de uma GitHub Release.

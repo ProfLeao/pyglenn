@@ -816,35 +816,36 @@ def test_coefficient_line_is_not_a_species_header() -> None:
     assert not ThermoDBBuilder.is_species_header(coefficient_line)
 
 
-def test_builder_rejects_partial_block_and_resynchronizes(tmp_path: Path) -> None:
-    """A malformed species cannot leave rows behind or hide the next species."""
-    inp_path = tmp_path / 'malformed_thermo.inp'
-    db_path = tmp_path / 'malformed_thermo.db'
-    inp_path.write_text(
-        '\n'.join(
-            [
-                'THERMO',
-                '  200.000    500.000   1500.000  6000.000',
-                _species_block('BROKEN', num_intervals=2),
-                _species_block('O2'),
-            ]
-        )
+def test_builder_rolls_back_partial_block(tmp_path: Path) -> None:
+    """Reopening after failure must not expose any part of the failed load."""
+    inp = tmp_path / 'malformed.inp'
+    db = tmp_path / 'thermo.db'
+    inp.write_text(
+        '! comment\nTHERMO\n200 500 1500 6000\n'
+        + _species_block('O2')
+        + '\n\n'
+        + _species_block('BROKEN', num_intervals=2)
+        + '\n'
+        + _species_block('N2')
     )
-
-    builder = ThermoDBBuilder(str(inp_path), str(db_path))
+    builder = ThermoDBBuilder(str(inp), str(db))
     builder.connect()
-    builder.create_tables()
-    builder.parse_and_load()
-    builder.close()
-
-    conn = sqlite3.connect(db_path)
     try:
-        assert conn.execute('SELECT name FROM species').fetchall() == [('O2',)]
-        assert (
-            conn.execute('SELECT COUNT(*) FROM temperature_intervals').fetchone()[0]
-            == 1
-        )
-        assert conn.execute('SELECT COUNT(*) FROM coefficients').fetchone()[0] == 1
+        builder.create_tables()
+        with pytest.raises(ValueError, match='line 15'):
+            builder.parse_and_load()
+    finally:
+        builder.close()
+    conn = sqlite3.connect(db)
+    try:
+        for table in (
+            'species',
+            'temperature_intervals',
+            'coefficients',
+            'metadata',
+            'file_metadata',
+        ):
+            assert conn.execute(f'SELECT * FROM {table}').fetchall() == []
     finally:
         conn.close()
 
@@ -1162,17 +1163,7 @@ def test_cli_build_smoke(tmp_path: Path) -> None:
 
     from pyglenn.cli import cmd_build
 
-    # Create a minimal thermo.inp
-    inp_content = (
-        'THERMO\n'
-        '   300.000   1000.000   5000.000\n'
-        'O2               Ref-1 O2 gas                                      \n'
-        ' 1  g 2/99O   2   1   2    0    0G200.000 3500.000 1000.000    1\n'
-        ' 2.00000000E+02 1.00000000E+03 0.00000000E+00'
-        ' 0.00000000E+00 0.00000000E+00 0\n'
-        ' 3.21225000E+00 1.12749000E-03-5.75615000E-07 1.31388000E-09-8.76854000E-13\n'
-        '-1.00524900E+03 6.03473800E+00 0.00000000E+00 3.69757819E+00 6.13519689E-01\n'
-    )
+    inp_content = 'THERMO\n200 1000 6000 20000\n' + _species_block('O2')
     inp_path = tmp_path / 'test_thermo.inp'
     db_path = tmp_path / 'test_thermo.db'
     inp_path.write_text(inp_content)
@@ -1180,8 +1171,11 @@ def test_cli_build_smoke(tmp_path: Path) -> None:
     args = argparse.Namespace(input=str(inp_path), output=str(db_path), verbose=False)
     cmd_build(args)
 
-    assert db_path.exists()
-    assert db_path.stat().st_size > 0
+    conn = sqlite3.connect(db_path)
+    try:
+        assert conn.execute('SELECT name FROM species').fetchall() == [('O2',)]
+    finally:
+        conn.close()
 
 
 def test_cli_query_smoke(
@@ -1328,3 +1322,216 @@ def test_mixture_nonstrict_skips_and_warns(caplog: pytest.LogCaptureFixture) -> 
 
     assert mix.cp_molar == pytest.approx(pure_n2.cp, rel=1e-12)
     assert any('skipped' in record.message for record in caplog.records)
+
+
+def test_documented_gibbs_audit() -> None:
+    """Check the pilot cohort independently of data stored in the release DB."""
+    import runpy
+
+    script = Path(__file__).resolve().parents[1] / 'docs' / 'audit' / 'audit_code.py'
+    report = runpy.run_path(str(script))['gibbs_audit']()
+    points = report['observations']
+    assert report['candidates'] == 423
+    assert report['excluded'] == 399
+    assert len(points) == 24
+    assert sum(p['group'] == 'fusion' for p in points) == 15
+    assert len({(p['lower_id'], p['upper_id']) for p in points}) == 24
+    for point in points:
+        assert point['pressure_pa'] == 101325 and point['evidence']
+        assert point['delta_h'] > 0 and point['delta_s'] > 0
+        assert point['absolute'] == pytest.approx(
+            abs(point['delta_h'] - point['temperature'] * point['delta_s'])
+        )
+    assert report['experimental']['outside'] == ['Mo(cr)']
+    assert report['summary']['absolute_p100'] == pytest.approx(0.2767018, abs=1e-6)
+
+
+@pytest.mark.parametrize('fraction', [math.nan, math.inf, -math.inf])
+def test_nonfinite_composition(fraction: float) -> None:
+    with pytest.raises(CompositionError, match='finite'):
+        Mixture(((1, fraction),)).validate()
+
+
+def test_ideal_air_pressure_and_reference_entropy() -> None:
+    with ThermochemicalCalculator() as calc:
+
+        def sid(name: str) -> int:
+            return calc.get_available_species(name, exact_match=True)[0].id
+
+        gas = Mixture(
+            tuple(
+                (sid(n), x)
+                for n, x in [
+                    ('N2', 0.78084),
+                    ('O2', 0.209476),
+                    ('Ar', 0.009365),
+                    ('CO2', 0.000319),
+                ]
+            )
+        )
+        for t in (298.15, 800.0, 1500.0, 3000.0):
+            ref = calc.mixture_properties(gas, t)
+            ideal = calc.ideal_gas_mixture_properties(gas, t)
+            assert ideal.s_molar == pytest.approx(
+                calc.calculate_properties(sid('Air'), t).s, abs=2e-6
+            )
+            assert ideal.s_molar - ref.s_molar == pytest.approx(4.71365849782532)
+            compressed = calc.ideal_gas_mixture_properties(gas, t, pressure=2e5)
+            assert ideal.s_molar - compressed.s_molar == pytest.approx(
+                calc.r_ref * math.log(2)
+            )
+            assert compressed.s_mass == pytest.approx(
+                compressed.s_molar / ref.molar_mass
+            )
+            assert (
+                compressed.cp_molar == ref.cp_molar
+                and compressed.h_molar == ref.h_molar
+            )
+        pure = Mixture(((sid('O2'), 1.0), (sid('Cr(cr)'), 0.0)))
+        assert calc.ideal_gas_mixture_properties(
+            pure, 3000.0
+        ) == calc.mixture_properties(pure, 3000.0)
+        with pytest.raises(CompositionError):
+            calc.ideal_gas_mixture_properties(Mixture(((sid('Cr(cr)'), 1.0),)), 500.0)
+        for p in (0.0, -1.0, math.nan, math.inf):
+            with pytest.raises(ValueError, match='pressure'):
+                calc.ideal_gas_mixture_properties(pure, 500.0, pressure=p)
+
+
+def test_exact_mixture_union_and_subdivision(tmp_path: Path) -> None:
+    # Use two different source boundaries, preserving both integration constants.
+    inp = tmp_path / 'thermo.inp'
+    blocks = []
+    for name, cut in [('A', 1000.0), ('B', 1200.0)]:
+        for start, end in ((300.0, cut), (cut, 5000.0)):
+            lines = _species_block(name).splitlines()
+            lines[2] = f'{start:11.3f}{end:11.3f}' + lines[2][22:]
+            if start > 300:
+                lines[3] = _fortran_field(100.0) + lines[3][16:]
+            blocks.extend(lines)
+    inp.write_text('THERMO\n200 1000 6000 20000\n' + '\n'.join(blocks))
+    path = str(tmp_path / 'mix.db')
+    builder = ThermoDBBuilder(str(inp), path)
+    builder.connect()
+    try:
+        builder.create_tables()
+        builder.parse_and_load(merge_duplicates=True)
+    finally:
+        builder.close()
+    with ThermochemicalCalculator(path) as calc:
+        mix = Mixture(((1, 0.7), (2, 0.3)))
+        exact = calc._exact_mixture(mix, None)
+        assert [(i.temp_min, i.temp_max) for i in exact] == [
+            (300.0, 1000.0),
+            (1000.0, 1200.0),
+            (1200.0, 5000.0),
+        ]
+        assert exact[1].coefficients.a1 == pytest.approx(70.3)
+        assert exact[1].coefficients.b1 == pytest.approx(8.0)
+        assert exact[1].coefficients.b2 == pytest.approx(9.0)
+        assert len(calc._exact_mixture(mix, [300.0, 600.0, 5000.0])) == 4
+        assert calc.db.conn is not None
+        calc.db.conn.execute(
+            'UPDATE temperature_intervals SET temp_min=1300 WHERE id=4'
+        )
+        with pytest.raises(CompositionError, match='gap'):
+            calc._exact_mixture(mix, None)
+
+
+def test_exact_mixture_reference_properties() -> None:
+    with ThermochemicalCalculator() as calc:
+        gas = Mixture(
+            tuple(
+                (calc.get_available_species(n, exact_match=True)[0].id, x)
+                for n, x in [('N2', 0.79), ('O2', 0.21)]
+            )
+        )
+        exact = calc._exact_mixture(gas, [300.0, 6000.0])
+        for t in range(300, 6001, 10):
+            row = next(i for i in exact if i.temp_min <= t <= i.temp_max)
+            ref = calc.mixture_properties(gas, t)
+            c = row.coefficients
+            assert calc.db.calculate_cp(c, t) * calc.r_ref == pytest.approx(
+                ref.cp_molar, rel=1e-12
+            )
+            assert calc.db.calculate_h(c, t) * t * calc.r_ref == pytest.approx(
+                ref.h_molar, rel=1e-12, abs=1e-8
+            )
+            assert calc.db.calculate_s(c, t) * calc.r_ref == pytest.approx(
+                ref.s_molar, rel=1e-12
+            )
+        for grid in ([1.0, 500.0], [500.0, 400.0], [500.0], [300.0, math.nan]):
+            with pytest.raises(ValueError):
+                calc._exact_mixture(gas, grid)
+
+
+def test_public_mixture_coefficients_and_diagnostics() -> None:
+    from pyglenn import MixtureCoefficients
+
+    limits = {
+        'cp': {'atol': 0.01, 'rtol': 0.001},
+        'h': {'atol': 10.0, 'rtol': 0.001},
+        's': {'atol': 0.01, 'rtol': 0.0001},
+    }
+    with ThermochemicalCalculator() as calc:
+
+        def sid(name: str) -> int:
+            return calc.get_available_species(name, exact_match=True)[0].id
+
+        gas = Mixture(((sid('N2'), 0.79), (sid('O2'), 0.21)))
+        exact = calc.mixture_coefficients(gas)
+        assert isinstance(exact, MixtureCoefficients)
+        assert exact.is_exact and not exact.diagnostics
+        split = calc.mixture_coefficients(
+            gas, breakpoints=[300, 500, 1000, 1500], strict=True
+        )
+        assert split.coefficients[0] == split.coefficients[1]
+        assert split.is_exact and len(split.coefficients) == 3
+        with pytest.raises(ValueError, match='strict'):
+            calc.mixture_coefficients(gas, breakpoints=[300, 1500], strict=True)
+        with pytest.warns(RuntimeWarning, match='refit'):
+            result = calc.mixture_coefficients(
+                gas, breakpoints=[300, 1500], tolerances=limits
+            )
+        assert not result.is_exact and result.method == 'refit'
+        assert result.tolerances == limits and result.mixture == gas
+        with pytest.warns(RuntimeWarning):
+            default = calc.mixture_coefficients(gas, breakpoints=[300, 1500])
+        assert (
+            default.tolerances == limits and default.coefficients == result.coefficients
+        )
+        with pytest.raises(ValueError, match='exceeds'):
+            calc.mixture_coefficients(gas, breakpoints=[300, 6000])
+        with pytest.raises(ValueError, match='provide tolerances'):
+            calc.mixture_coefficients(gas, breakpoints=[300, 1500], tolerances={})
+        assert result.reference_temperature == 300.0
+        assert result.verification_grid.count(1000.0) == 2
+        assert set(result.max_relative_error) == set(result.rmse) == {'cp', 'h', 's'}
+        assert result.max_absolute_error['cp'] == pytest.approx(0.01211, abs=1e-5)
+        ref = calc.mixture_properties(gas, 300.0)
+        assert result.h_ref == pytest.approx(ref.h_molar)
+        assert result.s_ref == pytest.approx(ref.s_molar)
+        with pytest.warns(RuntimeWarning):
+            multi = calc.mixture_coefficients(
+                gas, breakpoints=[300, 2000, 6000], tolerances=limits
+            )
+        assert len(multi.coefficients) == 2
+        with pytest.raises(ValueError, match='exceeds'):
+            calc.mixture_coefficients(gas, breakpoints=[300, 6000], tolerances=limits)
+        with pytest.raises(ValueError, match='finite'):
+            calc.mixture_coefficients(
+                gas,
+                breakpoints=[300, 1500],
+                tolerances={**limits, 'cp': {'atol': math.nan, 'rtol': 1e-4}},
+            )
+        with pytest.raises(ValueError, match='exceeds'):
+            calc.mixture_coefficients(
+                gas,
+                breakpoints=[300, 1500],
+                tolerances={**limits, 's': {'atol': 0.0, 'rtol': 0.0}},
+            )
+        mixed = Mixture(((sid('N2'), 0.5), (sid('Cr(cr)'), 0.5)))
+        with pytest.raises(CompositionError, match='phases'):
+            calc.mixture_coefficients(mixed)
+        with pytest.raises(CompositionError, match='boundary'):
+            calc.mixture_coefficients(Mixture(((sid('Cr(cr)'), 1.0),)))

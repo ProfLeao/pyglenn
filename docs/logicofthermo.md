@@ -67,7 +67,7 @@ LOGICAL FLOW FOR READING DATA:
 DATA STRUCTURE PER RECORD (Example - TiN):
 
 Record 1: "TiN(cr)        " and "Chase,1998 pp1612−4."
-Record 2: 2 intervals | Date | Ti 1.00 N 1.00 | 0 (solid) | 61.87374 | -337648.800
+Record 2: 2 intervals | Date | Ti 1.00 N 1.00 | 1 (solid) | 61.8737000 | -337648.800
 Record 3a: 200.000 to 800.000 K | 7 coefficients | Exponents -2,-1,0,1,2,3,4 | 5487.000
 Record 4a: 5 coefficients in format 5D16.9
 Record 5a: 2 coefficients + 2 integration constants

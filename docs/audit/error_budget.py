@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-UQ-1 — Per-species thermochemical error budget.
+Legacy per-species comparison statistics for the 18-species sample.
 
-Compares pyglenn (NASA-7 polynomials) against NIST-JANAF (Shomate equation)
+Compares pyglenn (NASA-9 polynomials) against NIST-JANAF (Shomate equation)
 for every species in ``shomate_reference.json`` and writes aggregated,
 per-species error statistics to ``species_error.csv``.
 

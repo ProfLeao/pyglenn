@@ -1,37 +1,64 @@
-"""Least-squares fitting of NASA-7 polynomials to tabulated Cp(T) data.
+"""Least-squares fitting of NASA-9 polynomials to tabulated Cp(T) data.
 
-This module exposes :func:`fit_nasa7` (single temperature interval) and
-:func:`fit_nasa7_multi` (several intervals with continuity of Cp and its
+This module exposes :func:`fit_nasa9` (single temperature interval) and
+:func:`fit_nasa9_multi` (several intervals with continuity of Cp and its
 first derivative at each internal breakpoint). Both derive the integration
-constants so that the NASA-7 enthalpy convention is satisfied exactly.
+constants so that the NASA-9 enthalpy convention is satisfied exactly.
 """
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+import math
+import warnings
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from functools import wraps
+from itertools import pairwise
+from typing import ParamSpec, TypeVar
 
 import numpy as np
 
-from .database import R_GLENN
-from .models import NASACoefficients
+from .database import R_GLENN, ThermoDBQuery
+from .models import IntervalData, NASACoefficients, PropertyError
 
-__all__ = ['fit_nasa7', 'fit_nasa7_multi']
+__all__ = ['fit_nasa7', 'fit_nasa7_multi', 'fit_nasa9', 'fit_nasa9_multi']
 
 # Minimum number of data points required to determine the seven a-coefficients.
 _MIN_POINTS = 7
 
 
-def fit_nasa7(
+def _references(
+    mode: str | None, h_ref: float | None, s_ref: float | None
+) -> tuple[float, float | None]:
+    if mode is None:
+        warnings.warn(
+            "Omitting mode is deprecated. Specify mode='relative' or 'absolute'.",
+            DeprecationWarning,
+            stacklevel=3,
+        )
+        return (0.0 if h_ref is None else h_ref), s_ref
+    if mode == 'relative':
+        if h_ref not in (None, 0.0) or s_ref not in (None, 0.0):
+            raise ValueError('relative mode requires zero H and S at t_ref')
+        return 0.0, 0.0
+    if mode != 'absolute':
+        raise ValueError("mode must be 'relative' or 'absolute'")
+    if h_ref is None or s_ref is None:
+        raise ValueError('absolute mode requires explicit h_ref and s_ref')
+    return h_ref, s_ref
+
+
+def fit_nasa9(
     temperatures: Sequence[float],
     cp_values: Sequence[float],
     *,
     t_ref: float = 298.15,
-    h_ref: float = 0.0,
+    mode: str | None = None,
+    h_ref: float | None = None,
     s_ref: float | None = None,
     weights: Sequence[float] | None = None,
     r_ref: float = R_GLENN,
 ) -> NASACoefficients:
-    """Fit NASA-7 coefficients ``a1..a7`` to tabulated Cp(T) data.
+    """Fit NASA-9 coefficients ``a1..a7`` to tabulated Cp(T) data.
 
     Fits the seven heat-capacity coefficients by (weighted) least squares in
     the dimensionless form::
@@ -39,18 +66,20 @@ def fit_nasa7(
         Cp/R = a1/T² + a2/T + a3 + a4·T + a5·T² + a6·T³ + a7·T⁴
 
     The enthalpy integration constant ``b1`` is **not** fitted: it is derived
-    so that the NASA-7 convention ``H°(t_ref) = h_ref`` holds exactly. The
-    entropy constant ``b2`` is derived from ``s_ref`` when provided, and set
-    to ``0.0`` otherwise.
+    so that the NASA-9 convention ``H°(t_ref) = h_ref`` holds exactly. The
+    entropy constant anchors S at the same temperature. Only the legacy
+    path without an entropy anchor sets b2 to zero.
 
     Args:
         temperatures: Temperatures in Kelvin (must be strictly positive).
         cp_values: Heat capacity at each temperature, in J/(mol·K).
         t_ref: Reference temperature in Kelvin for the enthalpy anchor
             (default 298.15).
-        h_ref: Enthalpy H° at ``t_ref`` in J/mol (default 0.0). The returned
+        mode: 'relative' anchors both properties at zero. 'absolute' requires
+            both references. Omitting mode preserves the deprecated legacy fit.
+        h_ref: Enthalpy H° at ``t_ref`` in J/mol (absolute mode). The returned
             ``b1`` guarantees H°(t_ref) == h_ref.
-        s_ref: Optional entropy S° at ``t_ref`` in J/(mol·K). When given, the
+        s_ref: Entropy (absolute mode) at ``t_ref`` in J/(mol·K). When given, the
             returned ``b2`` guarantees S°(t_ref) == s_ref.
         weights: Optional per-point weights (same length as ``temperatures``).
             Defaults to uniform weights.
@@ -66,7 +95,7 @@ def fit_nasa7(
             non-positive temperatures, non-finite values, or invalid weights.
 
     Notes:
-        **NASA-7 convention.** The enthalpy integration constant is ``b1``;
+        **NASA-9 convention.** The enthalpy integration constant is ``b1``;
         ``a6`` and ``a7`` multiply T³ and T⁴ in the Cp polynomial and are
         **not** integration constants. The fitted coefficients follow the same
         convention as the rest of pyglenn, so they can be evaluated directly
@@ -102,6 +131,7 @@ def fit_nasa7(
         raise ValueError('cp_values must be finite')
 
     t_ref = float(t_ref)
+    h_ref, s_ref = _references(mode, h_ref, s_ref)
     h_ref = float(h_ref)
     r_ref = float(r_ref)
     if not np.isfinite(t_ref) or t_ref <= 0.0:
@@ -148,7 +178,7 @@ def fit_nasa7(
             'provide at least 7 distinct temperatures'
         )
 
-    # Map the scaled coefficients back to the standard NASA-7 basis.
+    # Map the scaled coefficients back to the standard NASA-9 basis.
     a1 = float(c[0]) * T_scale**2
     a2 = float(c[1]) * T_scale
     a3 = float(c[2])
@@ -199,7 +229,7 @@ def fit_nasa7(
 
 
 def _basis_matrix(u: np.ndarray) -> np.ndarray:
-    """Scaled NASA-7 Cp basis ``[u^-2, u^-1, 1, u, u², u³, u⁴]`` (M×7)."""
+    """Scaled NASA-9 Cp basis ``[u^-2, u^-1, 1, u, u², u³, u⁴]`` (M×7)."""
     return np.column_stack([u**-2, u**-1, np.ones_like(u), u, u**2, u**3, u**4])
 
 
@@ -214,7 +244,7 @@ def _deriv_vector(u: float) -> np.ndarray:
 
 
 def _h_poly(a: Sequence[float], T: float) -> float:
-    """Polynomial part of H/RT (without ``b1/T``) for a NASA-7 coefficient set."""
+    """Polynomial part of H/RT (without ``b1/T``) for a NASA-9 coefficient set."""
     a1, a2, a3, a4, a5, a6, a7 = a
     return float(
         -a1 / T**2
@@ -228,7 +258,7 @@ def _h_poly(a: Sequence[float], T: float) -> float:
 
 
 def _s_poly(a: Sequence[float], T: float) -> float:
-    """Polynomial part of S/R (without ``b2``) for a NASA-7 coefficient set."""
+    """Polynomial part of S/R (without ``b2``) for a NASA-9 coefficient set."""
     a1, a2, a3, a4, a5, a6, a7 = a
     return float(
         -a1 / (2 * T**2)
@@ -241,26 +271,27 @@ def _s_poly(a: Sequence[float], T: float) -> float:
     )
 
 
-def fit_nasa7_multi(
+def fit_nasa9_multi(
     temperatures: Sequence[float],
     cp_values: Sequence[float],
     breakpoints: Sequence[float],
     *,
     t_ref: float = 298.15,
-    h_ref: float = 0.0,
+    mode: str | None = None,
+    h_ref: float | None = None,
     s_ref: float | None = None,
     weights: Sequence[float] | None = None,
     r_ref: float = R_GLENN,
 ) -> tuple[NASACoefficients, ...]:
-    """Fit NASA-7 coefficients across several temperature intervals.
+    """Fit NASA-9 coefficients across several temperature intervals.
 
     Fits one set of seven heat-capacity coefficients per interval, requiring
     that both ``Cp/R`` and its first temperature derivative are continuous at
     every internal breakpoint (a linear equality constraint in the
     least-squares problem). The enthalpy constant ``b1`` is anchored in the
     interval containing ``t_ref`` and propagated so that H° is continuous
-    across breakpoints; ``b2`` is anchored from ``s_ref`` when provided and
-    propagated so that S° is continuous, otherwise set to ``0.0`` everywhere.
+    across breakpoints. Explicit modes also propagate entropy in both
+    directions. Legacy fits without an entropy anchor keep b2 at zero.
 
     Args:
         temperatures: Temperatures in Kelvin (strictly positive).
@@ -269,9 +300,11 @@ def fit_nasa7_multi(
             inside the data range. A point with ``T <= breakpoint`` belongs to
             the lower interval (matching pyglenn's interval convention).
         t_ref: Reference temperature for the enthalpy anchor (default 298.15).
-        h_ref: Enthalpy H° at ``t_ref`` in J/mol (default 0.0). The interval
+        mode: 'relative' anchors both properties at zero. 'absolute' requires
+            both references. Omitting mode preserves the deprecated legacy fit.
+        h_ref: Enthalpy H° at ``t_ref`` in J/mol (absolute mode). The interval
             containing ``t_ref`` gets the ``b1`` that makes H°(t_ref) == h_ref.
-        s_ref: Optional entropy S° at ``t_ref`` in J/(mol·K).
+        s_ref: Entropy (absolute mode) at ``t_ref`` in J/(mol·K).
         weights: Optional per-point weights (same length as ``temperatures``).
         r_ref: Reference gas constant (default :data:`~pyglenn.R_GLENN`).
 
@@ -286,7 +319,7 @@ def fit_nasa7_multi(
 
     Notes:
         The continuity constraints concern the fitted Cp polynomial (value and
-        first derivative), matching :func:`fit_nasa7`'s NASA-7 convention
+        first derivative), matching :func:`fit_nasa9`'s NASA-9 convention
         (``b1`` is the enthalpy constant, not ``a6``). The constrained
         least-squares problem is solved with a null-space projection of the
         continuity constraints; each interval is scaled independently to keep
@@ -310,6 +343,7 @@ def fit_nasa7_multi(
         raise ValueError('cp_values must be finite')
 
     t_ref = float(t_ref)
+    h_ref, s_ref = _references(mode, h_ref, s_ref)
     h_ref = float(h_ref)
     r_ref = float(r_ref)
     if not np.isfinite(t_ref) or t_ref <= 0.0:
@@ -412,7 +446,7 @@ def fit_nasa7_multi(
 
     c = N @ z  # scaled coefficients, length 7 * n_intervals
 
-    # Map scaled coefficients back to the standard NASA-7 basis per interval.
+    # Map scaled coefficients back to the standard NASA-9 basis per interval.
     a_coeffs: list[list[float]] = []
     for k in range(n_intervals):
         ck = c[7 * k : 7 * k + 7]
@@ -473,3 +507,232 @@ def fit_nasa7_multi(
         )
         for k, a in enumerate(a_coeffs)
     )
+
+
+_P = ParamSpec('_P')
+_T = TypeVar('_T')
+
+
+def _legacy_name(func: Callable[_P, _T]) -> Callable[_P, _T]:
+    @wraps(func)
+    def wrapper(*args: _P.args, **kwargs: _P.kwargs) -> _T:
+        warnings.warn(
+            f'{wrapper.__name__} is deprecated. Use {func.__name__} instead.',
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        return func(*args, **kwargs)
+
+    wrapper.__name__ = func.__name__.replace('nasa9', 'nasa7')
+    return wrapper
+
+
+fit_nasa7 = _legacy_name(fit_nasa9)
+fit_nasa7_multi = _legacy_name(fit_nasa9_multi)
+
+
+def _refit_limits(
+    tolerances: Mapping[str, Mapping[str, float]] | None,
+) -> tuple[tuple[float, float], ...]:
+    """Read finite, nonnegative per-property budgets in molar SI units."""
+    if tolerances is None:
+        return ((0.01, 1e-3), (10.0, 1e-3), (0.01, 1e-4))
+    if not isinstance(tolerances, Mapping) or set(tolerances) != {'cp', 'h', 's'}:
+        raise ValueError('provide tolerances for cp, h and s')
+    limits = []
+    for key in ('cp', 'h', 's'):
+        pair = tolerances[key]
+        if not isinstance(pair, Mapping) or set(pair) != {'atol', 'rtol'}:
+            raise ValueError(f'{key} requires atol and rtol')
+        atol, rtol = float(pair['atol']), float(pair['rtol'])
+        if not all(math.isfinite(v) and v >= 0 for v in (atol, rtol)):
+            raise ValueError('tolerances must be finite and nonnegative')
+        limits.append((atol, rtol))
+    return tuple(limits)
+
+
+def _properties(c: NASACoefficients, t: float, r: float) -> tuple[float, float, float]:
+    values = (
+        r * ThermoDBQuery.calculate_cp(c, t),
+        r * t * ThermoDBQuery.calculate_h(c, t),
+        r * ThermoDBQuery.calculate_s(c, t),
+    )
+    if not all(math.isfinite(v) for v in values):
+        raise ValueError('non-finite thermodynamic property')
+    return values
+
+
+def _refit_intervals(
+    exact: tuple[IntervalData, ...], grid: tuple[float, ...], r: float
+) -> tuple[IntervalData, ...]:
+    """Fit interior midpoint samples. Anchor to the exact reference branch."""
+    temperatures: list[float] = []
+    cp: list[float] = []
+    for part in exact:
+        for k in range(64):
+            t = part.temp_min + (part.temp_max - part.temp_min) * ((k + 0.5) / 64)
+            temperatures.append(t)
+            cp.append(_properties(part.coefficients, t, r)[0])
+    anchor = min(max(298.15, grid[0]), grid[-1])
+    base = next(i.coefficients for i in exact if anchor <= i.temp_max)
+    _, h, s = _properties(base, anchor, r)
+    fits: tuple[NASACoefficients, ...]
+    if len(grid) == 2:
+        fits = (
+            fit_nasa9(
+                temperatures,
+                cp,
+                mode='absolute',
+                t_ref=anchor,
+                h_ref=h,
+                s_ref=s,
+                r_ref=r,
+            ),
+        )
+    else:
+        fits = fit_nasa9_multi(
+            temperatures,
+            cp,
+            grid[1:-1],
+            mode='absolute',
+            t_ref=anchor,
+            h_ref=h,
+            s_ref=s,
+            r_ref=r,
+        )
+    return tuple(
+        IntervalData(i + 1, grid[i], grid[i + 1], None, c) for i, c in enumerate(fits)
+    )
+
+
+def _stationary(
+    source: NASACoefficients, fit: NASACoefficients, a: float, b: float
+) -> set[float]:
+    """Candidate extrema of Cp error and of H/S error on one smooth piece."""
+    # T^2 delta Cp and T^3 delta Cp' are polynomials in u=T/scale.
+    # d(delta H)/dT = delta Cp and d(delta S)/dT = delta Cp / T.
+    scale = math.sqrt(a) * math.sqrt(b)
+    delta = [
+        (getattr(fit, f'a{i}') - getattr(source, f'a{i}')) * scale ** (i - 3)
+        for i in range(1, 8)
+    ]
+    points = set()
+    for polynomial in (delta, [v * (i - 2) for i, v in enumerate(delta)]):
+        for root in np.polynomial.polynomial.polyroots(polynomial):
+            if abs(root.imag) < 1e-9 and a < root.real * scale < b:
+                points.add(float(root.real * scale))
+    return points
+
+
+_Triple = tuple[float, float, float]
+
+
+def _sample_piece(
+    source: NASACoefficients,
+    fit: NASACoefficients,
+    a: float,
+    b: float,
+    r: float,
+    limits: tuple[tuple[float, float], ...],
+) -> Iterator[tuple[float, _Triple, _Triple]]:
+    points = {a, b, math.nextafter(a, b), math.nextafter(b, a)}
+    points.update(_stationary(source, fit, a, b))
+    points.update(
+        a + (b - a) * ((1 - math.cos(math.pi * k / 32)) / 2) for k in range(1, 32)
+    )
+    cache: dict[
+        float, tuple[tuple[float, float, float], tuple[float, float, float]]
+    ] = {}
+
+    def sample(t: float) -> tuple[_Triple, _Triple]:
+        if t not in cache:
+            target = _properties(source, t, r)
+            approx = _properties(fit, t, r)
+            diff = (
+                approx[0] - target[0],
+                approx[1] - target[1],
+                approx[2] - target[2],
+            )
+            if not all(math.isfinite(v) for v in diff):
+                raise ValueError('non-finite refit error')
+            cache[t] = (target, diff)
+        return cache[t]
+
+    # Refine near zero crossings and local maxima of the tolerance ratio.
+    def scores(t: float) -> tuple[float, ...]:
+        ref, err = sample(t)
+        return tuple(
+            abs(e) / max(atol + rtol * abs(q), 1e-300)
+            for q, e, (atol, rtol) in zip(ref, err, limits, strict=True)
+        )
+
+    for _ in range(8):
+        nodes = sorted(points)
+        ratios = [scores(t) for t in nodes]
+        new = set()
+        for j, (left, right) in enumerate(pairwise(nodes)):
+            if right - left <= (b - a) * 1e-6:
+                continue
+            v1, e1 = sample(left)
+            v2, e2 = sample(right)
+            if any(x * y < 0 for x, y in zip(v1, v2, strict=True)) or any(
+                x * y < 0 and max(ratios[j][i], ratios[j + 1][i]) > 1e-6
+                for i, (x, y) in enumerate(zip(e1, e2, strict=True))
+            ):
+                new.add(left + (right - left) / 2)
+            for k in (j, j + 1):
+                if 0 < k < len(nodes) - 1 and any(
+                    ratios[k][i] > max(1e-6, ratios[k - 1][i], ratios[k + 1][i])
+                    for i in range(3)
+                ):
+                    new.add(left + (right - left) / 2)
+        if not new - points:
+            break
+        points.update(new)
+    for t in sorted(points):
+        ref, err = sample(t)
+        yield t, ref, err
+
+
+def _verify_refit(
+    exact: tuple[IntervalData, ...],
+    fitted: tuple[IntervalData, ...],
+    r: float,
+    limits: tuple[tuple[float, float], ...],
+) -> tuple[tuple[float, ...], tuple[PropertyError, ...]]:
+    """Measure each smooth piece separately, including both one-sided endpoints."""
+    temperatures: list[float] = []
+    targets: list[tuple[float, float, float]] = []
+    errors: list[tuple[float, float, float]] = []
+    for part in exact:
+        a, b = part.temp_min, part.temp_max
+        source = part.coefficients
+        fit = next(
+            i.coefficients for i in fitted if i.temp_min <= a and b <= i.temp_max
+        )
+        for t, target, diff in _sample_piece(source, fit, a, b, r, limits):
+            temperatures.append(t)
+            targets.append(target)
+            errors.append(diff)
+    results = []
+    for j, name in enumerate(('cp', 'h', 's')):
+        atol, rtol = limits[j]
+        ref = np.abs(np.asarray(targets)[:, j])
+        err = np.abs(np.asarray(errors)[:, j])
+        near = ref <= (atol / rtol if rtol else atol)
+        relative = err[~near] / ref[~near]
+        peak = float(err.max())
+        rms = peak * math.sqrt(float(np.mean((err / peak) ** 2))) if peak else 0.0
+        results.append(
+            PropertyError(
+                name,
+                atol,
+                rtol,
+                peak,
+                float(relative.max()) if relative.size else None,
+                float(err[near].max()) if near.any() else None,
+                rms,
+                bool(np.all(err <= atol + rtol * ref)),
+            )
+        )
+    return tuple(temperatures), tuple(results)

@@ -15,19 +15,19 @@ Calculator
 Exceptions
 ==========
 
-.. autoclass:: pyglenn.ThermoCalcError
+.. autoclass:: pyglenn.calculator.ThermoCalcError
    :show-inheritance:
 
-.. autoclass:: pyglenn.CompositionError
+.. autoclass:: pyglenn.calculator.CompositionError
    :show-inheritance:
 
-.. autoclass:: pyglenn.DatabaseNotConnectedError
+.. autoclass:: pyglenn.calculator.DatabaseNotConnectedError
    :show-inheritance:
 
-.. autoclass:: pyglenn.SpeciesNotFoundError
+.. autoclass:: pyglenn.calculator.SpeciesNotFoundError
    :show-inheritance:
 
-.. autoclass:: pyglenn.TemperatureOutOfRangeError
+.. autoclass:: pyglenn.calculator.TemperatureOutOfRangeError
    :show-inheritance:
 
 Models
