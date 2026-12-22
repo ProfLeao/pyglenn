@@ -87,7 +87,15 @@ Conferir a matriz Python completa na CI antes da publicação.
 6. Após a revisão, integrar em `main`, repetir os testes e, com aprovação,
    criar a tag anotada no commit verificado com `git tag -a vX.Y.Z -m "..."`.
 7. Fazer push do branch e da tag.
-8. Criar o GitHub Release para a tag. O release dispara o publish no PyPI.
+8. Conferir o Trusted Publisher no PyPI para `ProfLeao/pyglenn`, workflow
+   `publish-pypi.yml` e ambiente `pypi`. No GitHub, restringir esse ambiente
+   às tags de release e proteger a criação e alteração dessas tags.
+9. Publicar a GitHub Release estável para a tag `vX.Y.Z`. Pré-releases não
+   iniciam o build. O workflow verifica se o commit pertence ao histórico
+   de `main` e se a versão dos dois pacotes coincide com a tag.
+10. Conferir no PyPI o wheel, o pacote fonte e os respectivos atestados.
+    Se houver conflito ou envio parcial, comparar os hashes SHA-256 com
+    os do artefato original da execução antes de tentar novo envio.
 
 ## Atenções
 

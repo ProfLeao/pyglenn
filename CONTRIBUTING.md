@@ -150,10 +150,14 @@ before merging into `main`. Repeat the release checks on the merged
 revision and create the annotated tag there after approval. Keep manuscript
 development on its separate branch.
 
-Publishing to PyPI happens when a GitHub Release is published for that tag.
-The workflow in `.github/workflows/publish-pypi.yml` builds the package and
-publishes it with trusted publishing, skipping versions already present on
-PyPI.
+Publishing a stable GitHub Release starts `.github/workflows/publish-pypi.yml`.
+The tag must be `vX.Y.Z` and point to a commit in the history of `main`.
+The workflow builds the source distribution and wheel once, checks their
+versions and bundled data, and tests the installed wheel on Linux, Windows
+and macOS. Only the final job can request an OIDC token. It publishes the
+tested distributions with attestations through the `pypi` environment.
+If PyPI reports a duplicate, check both files and their SHA-256 digests
+against the original workflow artifact before attempting recovery.
 
 ## Reporting problems
 
