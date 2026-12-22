@@ -16,7 +16,7 @@ import logging
 import math
 import sqlite3
 from collections.abc import Sequence
-from dataclasses import replace
+from dataclasses import fields, replace
 from importlib import resources
 from itertools import groupby, pairwise
 from typing import Any
@@ -26,8 +26,10 @@ from .models import (
     IntervalData,
     MixedProperties,
     Mixture,
+    NASACoefficients,
     PhaseRecord,
     PhaseTransition,
+    SpeciesData,
     SpeciesInfo,
     ThermoProperties,
 )
@@ -644,6 +646,87 @@ class ThermochemicalCalculator:
         cp_r = self.db.calculate_cp(interval.coefficients, temperature)
         cp = cp_r * self.r_ref
         return cp / (cp - self.r_ref)
+
+    def _exact_mixture(
+        self, mixture: Mixture, breakpoints: Sequence[float] | None
+    ) -> tuple[IntervalData, ...]:
+        """Form the common refinement, retaining the original fractions."""
+        if not self.connected:
+            raise DatabaseNotConnectedError(
+                'mixture_coefficients requires a connection'
+            )
+        mixture.validate()
+        if (
+            not math.isfinite(self.r_ref)
+            or self.r_ref <= 0
+            or self.r_ref != self.db.get_gas_constant_ref()
+        ):
+            raise CompositionError('inconsistent gas constant reference')
+        parts: list[tuple[float, SpeciesData]] = []
+        for sid, x in mixture.species:
+            if x == 0:
+                continue
+            item = self.db.get_species_data(sid)
+            if item is None:
+                raise SpeciesNotFoundError(sid)
+            if not item.intervals or item.phase not in ('gas', 'condensed'):
+                raise CompositionError(f'missing intervals or phase for {item.name}')
+            parts.append((x, item))
+        if len({s.phase_detail or s.phase for _, s in parts}) != 1:
+            raise CompositionError('incompatible component phases')
+        low = max(min(i.temp_min for i in s.intervals) for _, s in parts)
+        high = min(max(i.temp_max for i in s.intervals) for _, s in parts)
+        if low >= high:
+            raise CompositionError('no common temperature interval')
+        grid = (
+            (low, high) if breakpoints is None else tuple(float(v) for v in breakpoints)
+        )
+        if (
+            len(grid) < 2
+            or not all(math.isfinite(v) and v > 0 for v in grid)
+            or any(a >= b for a, b in pairwise(grid))
+        ):
+            raise ValueError(
+                'breakpoints must be finite, positive and strictly increasing'
+            )
+        if grid[0] < low or grid[-1] > high:
+            raise ValueError('requested temperatures outside the common domain')
+        cuts = set(grid)
+        for _, item in parts:
+            for i in item.intervals:
+                if not 0 < i.temp_min < i.temp_max or not math.isfinite(i.temp_max):
+                    raise CompositionError('invalid component interval')
+                cuts.update(
+                    t for t in (i.temp_min, i.temp_max) if grid[0] < t < grid[-1]
+                )
+            if item.phase == 'condensed':
+                for event in self.phase_transitions(item.id):
+                    if grid[0] < event.temperature < grid[-1] and (
+                        event.kind != 'fit_boundary' or event.status != 'linked'
+                    ):
+                        raise CompositionError('physical or unverified phase boundary')
+        result: list[IntervalData] = []
+        for a, b in pairwise(sorted(cuts)):
+            terms = []
+            for x, item in parts:
+                matches = [
+                    i for i in item.intervals if i.temp_min <= a and b <= i.temp_max
+                ]
+                if len(matches) != 1:
+                    raise CompositionError(f'gap or overlap for {item.name} at {a:g} K')
+                terms.append((x, matches[0].coefficients))
+            values = [
+                math.fsum(x * getattr(c, f.name) for x, c in terms)
+                for f in fields(NASACoefficients)
+            ]
+            if not all(math.isfinite(v) for v in values):
+                raise CompositionError('non-finite mixture coefficient')
+            coeffs = NASACoefficients(*values)
+            if result and a not in grid and result[-1].coefficients == coeffs:
+                result[-1] = replace(result[-1], temp_max=b)
+            else:
+                result.append(IntervalData(len(result) + 1, a, b, None, coeffs))
+        return tuple(result)
 
     def ideal_gas_mixture_properties(
         self,

@@ -1396,3 +1396,70 @@ def test_ideal_air_pressure_and_reference_entropy() -> None:
         for p in (0.0, -1.0, math.nan, math.inf):
             with pytest.raises(ValueError, match='pressure'):
                 calc.ideal_gas_mixture_properties(pure, 500.0, pressure=p)
+
+
+def test_exact_mixture_union_and_subdivision(tmp_path: Path) -> None:
+    # Use two different source boundaries, preserving both integration constants.
+    inp = tmp_path / 'thermo.inp'
+    blocks = []
+    for name, cut in [('A', 1000.0), ('B', 1200.0)]:
+        for start, end in ((300.0, cut), (cut, 5000.0)):
+            lines = _species_block(name).splitlines()
+            lines[2] = f'{start:11.3f}{end:11.3f}' + lines[2][22:]
+            if start > 300:
+                lines[3] = _fortran_field(100.0) + lines[3][16:]
+            blocks.extend(lines)
+    inp.write_text('THERMO\n200 1000 6000 20000\n' + '\n'.join(blocks))
+    path = str(tmp_path / 'mix.db')
+    builder = ThermoDBBuilder(str(inp), path)
+    builder.connect()
+    try:
+        builder.create_tables()
+        builder.parse_and_load(merge_duplicates=True)
+    finally:
+        builder.close()
+    with ThermochemicalCalculator(path) as calc:
+        mix = Mixture(((1, 0.7), (2, 0.3)))
+        exact = calc._exact_mixture(mix, None)
+        assert [(i.temp_min, i.temp_max) for i in exact] == [
+            (300.0, 1000.0),
+            (1000.0, 1200.0),
+            (1200.0, 5000.0),
+        ]
+        assert exact[1].coefficients.a1 == pytest.approx(70.3)
+        assert exact[1].coefficients.b1 == pytest.approx(8.0)
+        assert exact[1].coefficients.b2 == pytest.approx(9.0)
+        assert len(calc._exact_mixture(mix, [300.0, 600.0, 5000.0])) == 4
+        assert calc.db.conn is not None
+        calc.db.conn.execute(
+            'UPDATE temperature_intervals SET temp_min=1300 WHERE id=4'
+        )
+        with pytest.raises(CompositionError, match='gap'):
+            calc._exact_mixture(mix, None)
+
+
+def test_exact_mixture_reference_properties() -> None:
+    with ThermochemicalCalculator() as calc:
+        gas = Mixture(
+            tuple(
+                (calc.get_available_species(n, exact_match=True)[0].id, x)
+                for n, x in [('N2', 0.79), ('O2', 0.21)]
+            )
+        )
+        exact = calc._exact_mixture(gas, [300.0, 6000.0])
+        for t in range(300, 6001, 10):
+            row = next(i for i in exact if i.temp_min <= t <= i.temp_max)
+            ref = calc.mixture_properties(gas, t)
+            c = row.coefficients
+            assert calc.db.calculate_cp(c, t) * calc.r_ref == pytest.approx(
+                ref.cp_molar, rel=1e-12
+            )
+            assert calc.db.calculate_h(c, t) * t * calc.r_ref == pytest.approx(
+                ref.h_molar, rel=1e-12, abs=1e-8
+            )
+            assert calc.db.calculate_s(c, t) * calc.r_ref == pytest.approx(
+                ref.s_molar, rel=1e-12
+            )
+        for grid in ([1.0, 500.0], [500.0, 400.0], [500.0], [300.0, math.nan]):
+            with pytest.raises(ValueError):
+                calc._exact_mixture(gas, grid)
