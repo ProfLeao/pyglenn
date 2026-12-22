@@ -1,75 +1,62 @@
 # Blog
 
-Release notes for each pyglenn version, explained in plain language. Newest
-entries appear first.
+(pyglenn-0.6.0)=
+## pyglenn 0.6.0 candidate
+
+At 1000 K the methane heat capacity from pyglenn exceeds the Shomate
+value by about 1.88 J/(mol K). The same comparison at 6000 K gives
+39.81 J/(mol K). The new `discrepancy` method reports the signed
+difference at the requested temperature, together with its source.
+
+```python
+from pyglenn import ThermochemicalCalculator
+
+with ThermochemicalCalculator() as calc:
+    sid = calc.get_available_species('CH4', exact_match=True)[0].id
+    for temperature in (1000.0, 6000.0):
+        d = calc.discrepancy(sid, temperature)
+        print(temperature, d.delta_cp if d.status == 'available' else d.reason)
+    print(calc.uncertainty(sid, 1000.0, model=None).reason)
+```
+
+The last line checks for a coefficient covariance model. The distributed
+database contains no documented matrices. The [usage guide](../usage.rst)
+shows how to supply a model for fixed-temperature propagation.
 
 (pyglenn-0.5.0)=
-## pyglenn 0.5.0: per-species uncertainty, in numbers
+## pyglenn 0.5.0 comparison statistics and physical states
 
-Version 0.5.0 of pyglenn answers two questions that had been left open. How
-much can I trust the heat capacity of a given species? And how do I separate
-a solid from a liquid, given that both were grouped under "condensed"?
+### Interpretation updated for 0.6.0
 
-Both answers arrive together in this release. The first is a per-species
-error budget, validated against the NIST-JANAF tables. The second is a new
-field called `phase_detail`, which distinguishes gas, liquid and solid.
+The earlier comparison sampled 18 species at 16 temperatures each.
+The bars show the mean signed relative difference in molar heat capacity
+over each species' sampled range. Opposite signs can cancel in this mean.
 
-### Where the numbers agree, and where they diverge
+![Mean relative Cp difference for 18 species](../_static/blog/en/cp_bias_by_species.png)
 
-To measure confidence, we compared 18 representative species from the
-database with the NIST-JANAF tables, an independent reference. The chart
-below shows the mean difference in heat capacity (Cp) for each one, as a
-percentage.
+For methane, both catalogs provide polynomial intervals up to 6000 K.
+The growing difference above 1500 K illustrates the sensitivity to the
+choice of catalog. The equilibrium abundance of methane at a particular
+temperature would require a separate calculation.
 
-![Mean Cp bias per species, pyglenn versus NIST-JANAF](../_static/blog/en/cp_bias_by_species.png)
+![Methane heat capacity from NASA-9 and Shomate](../_static/blog/en/ch4_cp_comparison.png)
 
-Most species stay within 1%, an excellent agreement between two independent
-datasets. Methane (CH4) and nitrogen dioxide (NO2) stand out, but only at
-high temperature. The next chart shows the methane case in detail.
+The remaining 2017 species lie outside this sample. The legacy table
+assigns them a pooled gas or condensed-phase value. Its `2sigma` suffix
+denotes twice an RMS discrepancy. No confidence level follows from that
+number. The [database guide](../database.rst) describes the fields.
 
-![Cp of methane computed by pyglenn and by NIST-JANAF](../_static/blog/en/ch4_cp_comparison.png)
+### Filtering by physical state
 
-The two curves track each other up to about 1500 K and separate after that.
-The gap is not an error on one side alone. It follows from two different
-polynomial fits for a molecule that, in this temperature range, would already
-be dissociated. Above 3000 K both values are extrapolations, and each source
-extrapolates in its own way.
+The catalog contains 1266 gases, 473 solids and 296 liquids.
+The `phase_detail` field distinguishes the two condensed states.
 
-For the other 2,017 species, which do not appear in the NIST tables, pyglenn
-extends the budget by class (gas or condensed). The estimate is available
-through the API, together with an indication of where it came from:
+![Species counts by physical state](../_static/blog/en/phase_detail_counts.png)
 
 ```python
-calc.uncertainty(species_id, 1000.0)
-# {'cp_rel_bias': 8.82, 'cp_rel_2sigma': 27.61, ..., 'source': 'nist-janaf'}
+from pyglenn import ThermochemicalCalculator
+
+with ThermochemicalCalculator() as calc:
+    solids = calc.get_available_species(phase_detail='solid')
+    print(len(solids))
 ```
-
-The `source` field is `nist-janaf` for validated species and `extrapolated`
-for the rest.
-
-### Solids and liquids, separated
-
-The second change is simpler to explain. Before, every non-gaseous species
-received the single label `condensed`. Now the `phase_detail` field
-classifies each one as `gas`, `liquid` or `solid`.
-
-![Number of species by physical state](../_static/blog/en/phase_detail_counts.png)
-
-Of the 2,035 species in the database, 1,266 are gaseous, 473 are solid and
-296 are liquid. Filtering by physical state becomes a short call:
-
-```python
-calc.get_available_species(phase_detail='solid')
-```
-
-The classification comes from the species name in the NASA CEA database,
-where the `(L)` marker indicates a liquid. The old `phase` field remains, so
-existing pyglenn users are not affected.
-
-### What changes in day-to-day use
-
-The two changes make pyglenn more transparent. You now know the order of
-magnitude of the error behind each number, and you can select species by
-physical state without relying on the name. All of this ships inside the
-package database, with no extra setup step.
-

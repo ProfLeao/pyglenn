@@ -35,14 +35,14 @@ def _setup_logging(verbose: bool = False) -> None:
 def cmd_build(args: argparse.Namespace) -> None:
     """Build the SQLite database from thermo.inp."""
     print('=' * 70)
-    print('CONVERTING thermo.inp → SQLite3')
+    print('CONVERTING thermo.inp -> SQLite3')
     print('=' * 70)
 
     builder = ThermoDBBuilder(args.input, args.output)
     try:
         builder.connect()
         builder.create_tables()
-        builder.parse_and_load()
+        builder.parse_and_load(merge_duplicates=True)
 
         assert builder.cursor is not None
         builder.cursor.execute('SELECT COUNT(*) FROM species')
@@ -57,6 +57,8 @@ def cmd_build(args: argparse.Namespace) -> None:
         print(f'  Temperature Intervals: {num_intervals}')
         print(f'  Coefficient Sets: {num_coeffs}')
         print('\n[SUCCESS] Conversion completed!')
+    except ValueError as exc:
+        sys.exit(f'{args.input}: {exc}')
     finally:
         builder.close()
 

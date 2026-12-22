@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for the UQ-1 ``species_uncertainty`` table and API."""
+"""Tests for historical comparisons, discrepancies and UQ-1 propagation."""
 
 from __future__ import annotations
 
@@ -244,3 +244,179 @@ def test_calculator_uncertainty_requires_connection(db_path: Path) -> None:
     calc = ThermochemicalCalculator(db_file=str(db_path))
     with pytest.raises(DatabaseNotConnectedError):
         calc.uncertainty(1, 1000.0)
+
+
+def test_discrepancy_domain(tmp_path: Path) -> None:
+    import shutil
+
+    from pyglenn import __file__ as package
+    from scripts.populate_uncertainty import main
+
+    path = tmp_path / 'test.db'
+    shutil.copy(Path(package).parent / 'data' / 'thermo.db', path)
+    assert main(['--db', str(path)]) == 0
+    with ThermochemicalCalculator(str(path)) as calc:
+
+        def sid(name: str) -> int:
+            return calc.get_available_species(name, exact_match=True)[0].id
+
+        i = sid('CO2')
+        a = calc.discrepancy(i, 1000)
+        b = calc.discrepancy(i, 1500)
+        p = calc.calculate_properties(i, 1000)
+        assert a.source and 'NIST' in a.source and a.delta_cp != b.delta_cp
+        assert a.delta_cp == pytest.approx(
+            p.cp - (24.99735 + 55.18696 - 33.69137 + 7.948387 - 0.136638)
+        )
+        assert a.delta_h == pytest.approx(
+            p.h_relative
+            - calc.calculate_properties(i, 298.15).h_relative
+            - 1000
+            * (
+                24.99735
+                + 55.18696 / 2
+                - 33.69137 / 3
+                + 7.948387 / 4
+                + 0.136638
+                - 403.6075
+                + 393.5224
+            ),
+            abs=1,
+        )
+        assert a.delta_s == pytest.approx(
+            p.s - (55.18696 - 33.69137 / 2 + 7.948387 / 3 + 0.136638 / 2 + 228.2431)
+        )
+        assert calc.discrepancy(i, 1200).reference_interval == (298, 1200)
+        assert calc.discrepancy(sid('H2O'), 499).reason
+        assert calc.discrepancy(sid('He'), 500).status == 'unavailable'
+
+
+def test_joint_moments(db_path: Path) -> None:
+    import numpy as np
+
+    from pyglenn import CoefficientModel
+
+    v = np.array([0, 0, 1, 0, 0, 0, 0, 2, -1])
+    with ThermochemicalCalculator(str(db_path)) as calc:
+        with pytest.warns(DeprecationWarning):
+            assert calc.uncertainty(1, 500) is None
+        assert calc.uncertainty(1, 500, model=None).reason
+        m = CoefficientModel(np.outer(v, v), 'synthetic')
+        result = calc.uncertainty(1, 500, model=m)
+        assert result.origin == 'external'
+        w = calc.r_ref * np.array([1, 502, np.log(500) - 1])
+        np.testing.assert_allclose(result.covariance, np.outer(w, w))
+        assert result.std == pytest.approx(abs(w))
+        for bad in [
+            np.eye(8),
+            -np.eye(9),
+            np.triu(np.ones((9, 9))),
+            np.full((9, 9), np.inf),
+            2 * np.ones((9, 9)) - np.eye(9),
+        ]:
+            with pytest.raises(ValueError):
+                CoefficientModel(bad, 'bad')
+        with pytest.raises(ValueError):
+            CoefficientModel(np.eye(9), 'bad', units=('SI',))
+        with pytest.raises(ValueError):
+            CoefficientModel(np.eye(9), 'bad', parameter_order=('a2',))
+
+
+def test_mc_budgets(db_path: Path) -> None:
+    import numpy as np
+
+    from pyglenn import CoefficientModel, MonteCarloConfig
+
+    a = np.zeros((9, 9))
+    a[2, 2] = 1
+    model = CoefficientModel(a, 'pilot', distribution='normal')
+    with ThermochemicalCalculator(str(db_path)) as calc:
+        cfg = MonteCarloConfig(42, 10001, quantiles=(0.5,))
+        p = calc.uncertainty(1, 500, model=model, monte_carlo=cfg)
+        mc = p.monte_carlo
+        assert mc and mc.converged is None and mc.batches == 10
+        assert mc == calc.uncertainty(1, 500, model=model, monte_carlo=cfg).monte_carlo
+        assert dict(mc.estimates)['std'] == pytest.approx(p.std, rel=0.025)
+        assert dict(mc.estimates)['q0.5'] == pytest.approx(p.mean, abs=150)
+        for tol, expected, n in [(1e9, True, 100), (0, False, 233)]:
+            cfg = MonteCarloConfig(
+                41,
+                233,
+                batch_size=50,
+                min_samples=99,
+                targets=(('mean', tol, 0), ('std', tol, 0)),
+            )
+            mc = calc.uncertainty(1, 500, model=model, monte_carlo=cfg).monte_carlo
+            assert mc and mc.converged is expected and mc.samples_per_replicate == n
+            assert min(dict(mc.standard_errors)['mean']) > 0
+        with pytest.raises(ValueError):
+            calc.uncertainty(
+                1, 500, model=CoefficientModel(a, 'pilot'), monte_carlo=cfg
+            )
+        custom = CoefficientModel(
+            a, 'binary', sampler=lambda rng, n: rng.choice([-1, 1], (n, 1)) * a[2]
+        )
+        mc = calc.uncertainty(1, 500, model=custom, monte_carlo=cfg).monte_carlo
+        assert mc and mc.distribution == 'custom'
+
+
+def test_bundled_covariance_lookup(tmp_path: Path) -> None:
+    import json
+    import shutil
+
+    import numpy as np
+
+    from pyglenn import CoefficientModel
+    from pyglenn import __file__ as package
+
+    path = tmp_path / 'uq.db'
+    shutil.copy(Path(package).parent / 'data' / 'thermo.db', path)
+    with ThermochemicalCalculator(str(path)) as calc:
+        i = calc.get_available_species('O2', exact_match=True)[0].id
+        assert calc.discrepancy(i, 500).status == 'available'
+        assert calc.uncertainty(i, 500, model=None).reason
+        conn = calc.db.conn
+        assert conn
+        m = CoefficientModel(np.eye(9), 'test')
+        conn.execute(
+            """INSERT INTO coefficient_covariances
+            SELECT record_id,ordinal,?,?,?,? FROM phase_intervals i
+            JOIN temperature_intervals t ON i.interval_id=t.id
+            WHERE t.species_id=? AND t.interval_number=1""",
+            (
+                m.source,
+                json.dumps(m.parameter_order),
+                json.dumps(m.units),
+                json.dumps(m.covariance),
+                i,
+            ),
+        )
+        result = calc.uncertainty(i, 500, model=None)
+        assert result.origin == 'database' and result.source == 'test'
+        assert result.std == calc.uncertainty(i, 500, model=m).std
+        assert calc.uncertainty(i, 2000, model=None).reason
+        conn.execute("UPDATE coefficient_covariances SET units='[]'")
+        assert calc.uncertainty(i, 500, model=None).reason
+
+
+def test_seven_gas_audit_uses_species_enthalpy_anchor() -> None:
+    import runpy
+
+    script = Path(__file__).resolve().parents[1] / 'docs/audit/audit_code.py'
+    rows = runpy.run_path(str(script))['collect_data']()
+    assert set(rows) == {'CO', 'CO2', 'H2O', 'N2', 'O2', 'NH3', 'SO2'}
+    assert rows['NH3'][300]['pyglenn']['dh_298'] == pytest.approx(65.96048, abs=1e-5)
+    with ThermochemicalCalculator() as calc:
+        for name, data in rows.items():
+            sid = calc.get_available_species(name, exact_match=True)[0].id
+            assert sorted(data) == list(range(500 if name == 'H2O' else 300, 3001, 50))
+            for t, pair in data.items():
+                d = calc.discrepancy(sid, t)
+                for key, delta in [
+                    ('cp', d.delta_cp),
+                    ('dh_298', d.delta_h),
+                    ('s', d.delta_s),
+                ]:
+                    assert pair['pyglenn'][key] - pair['nist'][key] == pytest.approx(
+                        delta, abs=1e-8, rel=0
+                    )

@@ -40,7 +40,7 @@ LABELS: dict[str, dict[str, object]] = {
         'ch4_title': 'Cp of CH4: two datasets',
         'ch4_xlabel': 'Temperature (K)',
         'ch4_ylabel': 'Cp (J/(mol·K))',
-        'ch4_pyglenn': 'pyglenn (NASA-7)',
+        'ch4_pyglenn': 'pyglenn (NASA-9)',
         'ch4_nist': 'NIST-JANAF (Shomate)',
     },
 }

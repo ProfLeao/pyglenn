@@ -2,83 +2,52 @@
 Database
 ========
 
-The SQLite database stores NASA polynomial coefficients for each species
-in a **normalised** SQLite schema.
+The bundled SQLite database links each species to temperature intervals
+and each interval to a NASA-9 coefficient vector.
 
-Database Schema
+Database schema
 ===============
 
-The core schema links three tables:
+The ``species`` table stores the identifier, name, formula, comments,
+reference code and interval count. Molecular weight is in g/mol and
+formation enthalpy at 298.15 K in J/mol. The ``phase`` field distinguishes
+gases from condensed species. A nonzero phase code identifies a condensed
+record. The builder uses the liquid marker in the name to distinguish
+liquids from solids in ``phase_detail``. Filter by ``gas``, ``solid`` or
+``liquid`` when calling ``get_available_species``.
 
-**species** — chemical species metadata
+Each row in ``temperature_intervals`` identifies a species and interval
+number, its temperature limits in K and the source enthalpy increment
+``h_298_to_0`` in J/mol. The ``interval_id`` in ``coefficients`` points
+to this row. With T in kelvin, the units of a1 through a7 are K², K, 1,
+K⁻¹, K⁻², K⁻³ and K⁻⁴. The constants b1 and b2 have units K and 1.
 
-- ``id`` — primary key (auto-increment)
-- ``name`` — species name (e.g., ``'CH4'``, ``'CO2'``)
-- ``formula`` — chemical formula
-- ``phase`` — ``'gas'`` or ``'condensed'``
-- ``phase_detail`` — ``'gas'``, ``'liquid'``, or ``'solid'``
-- ``molecular_weight`` — in g/mol
-- ``heat_of_formation_298K`` — ΔH°f at 298.15 K in J/mol
-- ``num_intervals`` — number of temperature intervals
-- ``comments`` — free-text notes
+The ``file_metadata`` table describes the input file. The ``metadata``
+table records the dataset gas constant and its origin. New NASA Glenn
+builds store ``gas_constant_ref`` as 8.314510 J/(mol K). Connecting to
+a writable legacy database normally adds missing metadata. Use
+``query.connect(auto_migrate=False)`` for inspection without migration.
 
-**temperature_intervals** — one row per temperature range per species
+Reference coverage and historical comparisons
+=============================================
 
-- ``id`` — primary key
-- ``species_id`` — foreign key → ``species.id``
-- ``interval_number`` — 1, 2, 3, …
-- ``temp_min`` — minimum valid temperature [K]
-- ``temp_max`` — maximum valid temperature [K]
-- ``h_298_to_0`` — H°(298.15) − H°(0) in J/mol
+The ``shomate_v1`` table supplies the ranges used by ``discrepancy``.
+The separate ``species_uncertainty`` table retains historical comparison
+statistics. For 18 sampled species, ``nist-janaf`` denotes comparisons on
+16 temperatures each. The bias columns are signed means. The columns
+ending in ``2sigma`` store twice the root mean square difference. Cp and
+enthalpy differences are relative percentages. Entropy uses J/(mol K).
 
-**coefficients** — NASA-7 polynomial coefficients (one row per interval)
+For the other 2017 species, ``extrapolated`` indicates a pooled phase
+summary with zero reference points and placeholder bias. These values
+do not define a probability law. See the
+:download:`sampling method <audit/error_budget_summary.txt>`.
 
-- ``id`` — primary key
-- ``interval_id`` — foreign key → ``temperature_intervals.id``
-- ``a1`` … ``a7`` — polynomial coefficients
-- ``b1``, ``b2`` — integration constants
+NASA-9 equations
+================
 
-**metadata** — additive dataset metadata
-
-- ``key`` — metadata key
-- ``value`` — metadata value
-
-Newly built NASA Glenn/CEA databases store ``gas_constant_ref = 8.314510`` and
-its provenance in this table. Legacy databases without this table remain
-readable and use the universal fallback constant.
-
-**file_metadata** — global ``thermo.inp`` metadata
-
-- ``key`` — metadata key
-- ``value`` — metadata value (global temperature bounds, file date)
-
-**species_uncertainty** — per-species error budget
-
-- ``species_id`` — foreign key → ``species.id``
-- ``cp_rel_bias``, ``cp_rel_2sigma`` — relative Cp bias and spread, percent
-- ``h_rel_bias``, ``h_rel_2sigma`` — relative enthalpy bias and spread, percent
-- ``s_abs_2sigma`` — absolute entropy spread, J/(mol·K)
-- ``n_ref_points`` — reference points used for validated species
-- ``source`` — ``'nist-janaf'`` or ``'extrapolated'``
-
-The ``source`` column is ``nist-janaf`` for the validated species and
-``extrapolated`` for the others, which inherit a per-phase spread.
-
-``phase_detail`` refines ``phase`` for condensed species.  The raw NASA CEA
-phase indicator only distinguishes gas (``0``) from condensed (``1``-``5``);
-solid vs liquid is recovered from the species name, where ``(L)`` marks a
-liquid.  ``phase`` remains the backward-compatible grouping (``gas`` vs
-``condensed``).  Pass ``phase_detail`` to
-:meth:`~pyglenn.ThermochemicalCalculator.get_available_species` (or to
-:meth:`~pyglenn.ThermoDBQuery.find_species` /
-:meth:`~pyglenn.ThermoDBQuery.list_all_species`) to filter by ``'gas'``,
-``'liquid'``, or ``'solid'``.
-
-NASA Polynomial Format
-=======================
-
-pyglenn uses the **alternate** NASA-7 form (also known as the "old" or
-"Gordon–McBride" form).  The dimensionless properties are:
+The NASA-9 model has seven heat-capacity terms and two integration
+constants. The dimensionless properties are:
 
 .. math::
 
@@ -105,27 +74,19 @@ These match the implementation in :mod:`pyglenn.database`
 Querying the Database
 =====================
 
-You can query the database directly using :class:`~pyglenn.ThermoDBQuery`:
+Access the active database through the calculator. The context manager
+closes the connection after the query.
 
 .. code-block:: python
 
-   from pyglenn import ThermoDBQuery
+   from pyglenn import ThermochemicalCalculator
 
-   query = ThermoDBQuery('thermo.db')
-   query.connect()
-
-   # Search species by name
-   species = query.find_species('CH4', exact_match=True)
-   print(species[0].name, species[0].phase)
-
-   # Get complete data (metadata + all intervals + coefficients)
-   data = query.get_species_data(species[0].id)
-   for interval in data.intervals:
-       print(f"  {interval.temp_min}–{interval.temp_max} K")
-       coeffs = interval.coefficients
-       print(f"  a1={coeffs.a1}, …, a7={coeffs.a7}")
-
-   query.close()
+   with ThermochemicalCalculator() as calc:
+       query = calc.db
+       species = query.find_species('CH4', exact_match=True)[0]
+       data = query.get_species_data(species.id)
+       for interval in data.intervals:
+           print(interval.temp_min, interval.temp_max, interval.coefficients.a1)
 
 Gas Constants
 =============
@@ -142,3 +103,38 @@ the universal value.
    print(f"R (universal) = {R_UNIVERSAL} J/(mol·K)")
    print(f"R (NASA Glenn) = {R_GLENN} J/(mol·K)")
 
+
+Phase provenance and boundaries
+===============================
+
+Rebuild from the original input with ``merge_duplicates=True`` to populate
+the phase extension. Calling ``ThermoDBQuery.migrate_phase_schema()``
+explicitly creates the versioned tables without inventing missing provenance.
+Opening an old database does not trigger this migration. The 0.6.0 rebuild
+preserves the 2035 species identifiers, 3795 interval bounds and coefficient
+sets, and fills 3795 previously null h_298_to_0 fields from the input.
+It records 2085 original blocks including 39 without polynomials.
+The second build step adds 40 Shomate ranges in shomate_v1 and restores
+the historical summaries. In coefficient_covariances, parameter_order,
+units and matrix_json are JSON arrays keyed by source block, ordinal and
+source. Multiple sources for one interval are ambiguous.
+
+``calc.phase_records(species_id)`` returns frozen records in source order.
+The dataset identifier is the SHA-256 of the input after CRLF normalization.
+Together with the physical source line it identifies an occurrence across
+rebuilds. Numeric IDs are local to one database. Original fixed-width
+records are retained, including reactants without fits, which have no
+species ID. Covariance records require a source, parameter order and units.
+
+``calc.phase_transitions(species_id)`` returns boundaries in temperature
+order. Consecutive fits within one source record give ``fit_boundary``.
+A shared endpoint between records is only a candidate. Unverified events
+have no computed jumps. Legacy data without source links report
+``insufficient_evidence``. A single interval may have no boundaries.
+
+For documented first-order transitions, differences are upper minus lower
+at the common temperature and condensed standard pressure of 101325 Pa.
+The two branches are evaluated by interval ID. ``evaluated`` means that
+the jumps and Gibbs residual were calculated, without a pass/fail judgment.
+The evidence catalogue is specific to the bundled input. Changed input
+requires a separate review, even if the names and temperatures match.

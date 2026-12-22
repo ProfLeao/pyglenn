@@ -1,51 +1,46 @@
 ==========================================================================================
-  VALIDATION SUMMARY — pyglenn × NIST-JANAF
+  Seven gases compared with NIST Shomate data
 ==========================================================================================
   Temperature range: 300 – 3000 K
-  Number of points:  55
+  Grid: 55 temperatures, 381 valid rows
   Reference:         NIST-JANAF (Chase, 1998)
-  pyglenn database:  NASA-7 (bundled thermo.db)
+  pyglenn database:  NASA-9 (bundled thermo.db)
 
-  NOTE: CH₄ removed — systematic Cp bias >5%.
-  NH₃ and SO₂ added as replacements.
 
-  ─── CO ───
+  CO (55 points, 300 to 3000 K)
     Cp(T):  Mean=+0.0249%  Max|err|=0.1985%  RMSE=0.0672%
-    ΔH(T):  Mean=-0.4042%  Max|err|=19.8282%  RMSE=2.6755%
+    ΔH(T):  Mean=-0.1029%  Max|err|=5.6621%  RMSE=0.7638%
     S°(T):  Mean=+0.0020%  Max|err|=0.0058%  RMSE=0.0026%
 
-  ─── CO2 ───
+  CO2 (55 points, 300 to 3000 K)
     Cp(T):  Mean=-0.0247%  Max|err|=0.1161%  RMSE=0.0424%
-    ΔH(T):  Mean=+0.4716%  Max|err|=23.2759%  RMSE=3.1408%
+    ΔH(T):  Mean=+0.0825%  Max|err|=4.4457%  RMSE=0.5997%
     S°(T):  Mean=-0.0018%  Max|err|=0.0047%  RMSE=0.0021%
 
-  ─── H2O ───
+  H2O (51 points, 500 to 3000 K)
     Cp(T):  Mean=+0.8454%  Max|err|=1.9404%  RMSE=1.0940%
-    ΔH(T):  Mean=+0.3065%  Max|err|=0.8786%  RMSE=0.4223%
+    ΔH(T):  Mean=+0.3053%  Max|err|=0.8783%  RMSE=0.4220%
     S°(T):  Mean=+0.0532%  Max|err|=0.1711%  RMSE=0.0772%
 
-  ─── N2 ───
+  N2 (55 points, 300 to 3000 K)
     Cp(T):  Mean=-0.0008%  Max|err|=0.0365%  RMSE=0.0105%
     ΔH(T):  Mean=-0.0023%  Max|err|=0.0495%  RMSE=0.0071%
     S°(T):  Mean=+0.0002%  Max|err|=0.0005%  RMSE=0.0002%
 
-  ─── NH3 ───
+  NH3 (55 points, 300 to 3000 K)
     Cp(T):  Mean=-0.6311%  Max|err|=1.0708%  RMSE=0.7152%
-    ΔH(T):  Mean=-1.7643%  Max|err|=62.8792%  RMSE=8.5066%
+    ΔH(T):  Mean=-0.4236%  Max|err|=1.9340%  RMSE=0.5825%
     S°(T):  Mean=-0.1169%  Max|err|=0.2195%  RMSE=0.1401%
 
-  ─── O2 ───
+  O2 (55 points, 300 to 3000 K)
     Cp(T):  Mean=+0.1011%  Max|err|=0.2749%  RMSE=0.1357%
     ΔH(T):  Mean=+0.0530%  Max|err|=0.4871%  RMSE=0.0840%
     S°(T):  Mean=+0.0083%  Max|err|=0.0193%  RMSE=0.0098%
 
-  ─── SO2 ───
+  SO2 (55 points, 300 to 3000 K)
     Cp(T):  Mean=-0.4630%  Max|err|=0.6197%  RMSE=0.4896%
-    ΔH(T):  Mean=+0.6290%  Max|err|=45.9934%  RMSE=6.2129%
+    ΔH(T):  Mean=-0.2936%  Max|err|=1.6319%  RMSE=0.4078%
     S°(T):  Mean=-0.0670%  Max|err|=0.1206%  RMSE=0.0765%
 
-  ─── Notes ───
-  * ΔH max|err| near 298 K is a mathematical artefact:
-    relative error diverges as ΔH°(298.15→T) → 0.
-    RMSE and mean are more representative.
+  Small reference increments can amplify relative differences near 298.15 K.
 ==========================================================================================

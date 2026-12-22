@@ -5,6 +5,33 @@ All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the versioning follows [SemVer](https://semver.org/).
 
+## [0.6.0] - Unreleased
+
+### Added
+
+- Phase provenance, transition evidence and Gibbs residuals where documented.
+- NASA-9 fitting with explicit relative and absolute modes.
+- Exact fixed-composition coefficients, validated refits and separate
+  ideal-gas mixing entropy and pressure terms.
+- Signed Shomate differences by temperature for 18 species.
+- Fixed-temperature joint covariance propagation and seeded Monte Carlo
+  with fixed or adaptive budgets. The bundled data contain no covariance models.
+
+### Changed
+
+- Rebuilt the SQLite catalog with source blocks and 40 reference ranges.
+  Existing species identifiers and all 3795 coefficient sets are unchanged.
+
+### Deprecated
+
+- Fitting names containing `nasa7`, omitted fitting mode and calls to
+  `uncertainty` without `model` remain supported throughout 0.6.x.
+
+### Fixed
+
+- Read the reference enthalpy offset from the fixed-width source field.
+- Use an ASCII conversion banner on Windows terminals.
+
 ## [0.5.3] - 2026-12-21
 
 ### Added

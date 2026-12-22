@@ -14,10 +14,12 @@ Records 3–5 repeat for each temperature interval.
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import math
 import re
 import sqlite3
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
@@ -26,12 +28,46 @@ from .database import (
     GAS_CONSTANT_REF_SOURCE_KEY,
     GAS_CONSTANT_REF_VALUE,
     R_GLENN_SOURCE,
+    _migrate_phase_schema,
 )
 
 logger = logging.getLogger(__name__)
 
 # Regex: match FORTRAN double-precision scientific notation (e.g. 1.234567890D+05)
 _FORTRAN_D_RE = re.compile(r'\d\.\d{0,9}D[+\-]\d{1,2}', re.IGNORECASE)
+
+
+# Evidence applies only to this LF-normalized release of thermo.inp.
+# JANAF identifies the transition and temperature, not the NASA coefficients
+# or pressure. NASA/TP-2002-211556 gives 1 atm for both condensed phases.
+_GLENN_DATASET = 'dd6aaac2a87b57f7b70f2efe907cb33aedc351dae622cf807a96db8b0b0faa5f'
+# (lower record, upper record, T in K, independent transition identification)
+_TRANSITIONS = (
+    ('Cr(cr)', 'Cr(L)', 2130, 'Cr-001'),
+    ('Ni(cr)', 'Ni(L)', 1728, 'Ni-001'),
+    ('Co(a)', 'Co(b)', 700.1, 'Co-001'),
+    ('Co(b)', 'Co(L)', 1768, 'Co-001'),
+    ('W(cr)', 'W(L)', 3680, 'W-001'),
+    ('V(cr)', 'V(L)', 2190, 'V-001'),
+    ('Mo(cr)', 'Mo(L)', 2896, 'Mo-001'),
+    ('Zn(cr)', 'Zn(L)', 692.73, 'Zn-001'),
+    ('Zr(a)', 'Zr(b)', 1135, 'Zr-001'),
+    ('Zr(b)', 'Zr(L)', 2125, 'Zr-001'),
+    ('Fe(a)', 'Fe(c)', 1184, 'Fe-003'),
+    ('Fe(c)', 'Fe(d)', 1665, 'Fe-003'),
+    ('Fe(d)', 'Fe(L)', 1809, 'Fe-003'),
+    ('Mn(a)', 'Mn(b)', 980, 'Mn-001'),
+    ('Mn(b)', 'Mn(c)', 1361, 'Mn-001'),
+    ('Mn(c)', 'Mn(d)', 1412, 'Mn-001'),
+    ('Mn(d)', 'Mn(L)', 1519, 'Mn-001'),
+    ('Ta(cr)', 'Ta(L)', 3258, 'Ta-001'),
+    ('Nb(cr)', 'Nb(L)', 2750, 'Nb-001'),
+    ('Mg(cr)', 'Mg(L)', 923, 'Mg-001'),
+    ('Ca(a)', 'Ca(b)', 716, 'Ca-001'),
+    ('Ca(b)', 'Ca(L)', 1115, 'Ca-001'),
+    ('Sr(a)', 'Sr(b)', 820, 'Sr-001'),
+    ('TiN(cr)', 'TiN(L)', 3220, 'NASA/TP-2002-211556 Appendix C'),
+)
 
 
 class ThermoDBBuilder:
@@ -51,7 +87,7 @@ class ThermoDBBuilder:
         self.conn = sqlite3.connect(str(self.db_file))
         self.cursor = self.conn.cursor()
         self.cursor.execute('PRAGMA foreign_keys = ON')
-        self.cursor.execute('PRAGMA journal_mode = WAL')
+        self.cursor.execute('PRAGMA journal_mode = WAL').fetchone()
 
     def close(self) -> None:
         """Close the database connection."""
@@ -248,7 +284,7 @@ class ThermoDBBuilder:
 
         temp_min_str = line[0:11].strip() if len(line) > 11 else ''
         temp_max_str = line[11:22].strip() if len(line) > 22 else ''
-        h298_str = line[65:80].strip() if len(line) > 80 else ''
+        h298_str = line[65:80].strip()
 
         data['temp_min'] = ThermoDBBuilder.parse_float(temp_min_str)
         data['temp_max'] = ThermoDBBuilder.parse_float(temp_max_str)
@@ -286,20 +322,18 @@ class ThermoDBBuilder:
     # ------------------------------------------------------------------
     # File reading & line-type detection
     # ------------------------------------------------------------------
-    def read_thermo_file(self) -> list[str]:
-        """Read thermo.inp, stripping comments and blank lines.
-
-        Returns:
-            List of non-empty, non-comment lines.
-        """
-        with open(self.inp_file, encoding='utf-8', errors='ignore') as f:
-            lines = f.readlines()
-
+    @staticmethod
+    def _read_records(data: bytes) -> list[tuple[int, str]]:
+        """Retain physical line numbers even when filtering comments."""
         return [
-            line.rstrip('\n\r')
-            for line in lines
-            if line.strip() and not line.strip().startswith('!')
+            (number, line)
+            for number, line in enumerate(data.decode('utf-8-sig').splitlines(), 1)
+            if line.strip() and not line.lstrip().startswith('!')
         ]
+
+    def read_thermo_file(self) -> list[str]:
+        """Read thermo.inp, stripping comments and blank lines."""
+        return [line for _, line in self._read_records(self.inp_file.read_bytes())]
 
     @staticmethod
     def is_temperature_line(line: str) -> bool:
@@ -356,63 +390,116 @@ class ThermoDBBuilder:
         )
 
     @staticmethod
-    def _has_finite_coefficients(coeffs: dict[str, Any]) -> bool:
-        """Return whether a parsed NASA-7 coefficient set is complete."""
-        return all(
-            isinstance(value, (int, float)) and math.isfinite(value)
-            for value in coeffs.values()
-        )
+    def _record(records: list[tuple[int, str]], index: int) -> tuple[int, str]:
+        if index >= len(records):
+            last = records[-1][0] if records else 0
+            raise ValueError(f'Unexpected end of input at line {last + 1}')
+        return records[index]
 
     def _parse_intervals(
-        self, lines: list[str], start: int, num_intervals: int
-    ) -> tuple[list[tuple[dict[str, Any], dict[str, Any]]], int] | None:
-        """Parse a complete set of interval records without modifying the DB.
-
-        Returning ``None`` leaves the caller free to resynchronise at a later
-        verified species header.  This prevents a malformed block from creating
-        a partial species or from turning coefficient lines into new species.
-        """
-        intervals: list[tuple[dict[str, Any], dict[str, Any]]] = []
-        index = start
-
-        for _ in range(num_intervals):
-            if index + 2 >= len(lines):
-                logger.warning('Incomplete interval records at line %d', index + 1)
-                return None
-            if not self.is_temperature_line(lines[index]):
-                logger.warning(
-                    'Invalid temperature interval record at line %d', index + 1
-                )
-                return None
-
-            interval = self.parse_temp_interval_record(lines[index])
-            coefficients_lines = lines[index + 1 : index + 3]
-            if not all(self.is_coefficient_line(line) for line in coefficients_lines):
-                logger.warning('Invalid coefficient records at line %d', index + 2)
-                return None
-
-            coefficients = self.parse_coefficients_record(coefficients_lines)
-            temp_min = interval['temp_min']
-            temp_max = interval['temp_max']
+        self, records: list[tuple[int, str]], start: int, count: int
+    ) -> list[tuple[dict[str, Any], dict[str, Any]]]:
+        """Read complete intervals or abort at the offending source line."""
+        intervals = []
+        for index in range(start, start + 3 * count, 3):
+            number, line = self._record(records, index)
+            interval = self.parse_temp_interval_record(line)
+            low, high = interval['temp_min'], interval['temp_max']
             if (
-                not isinstance(temp_min, float)
-                or not isinstance(temp_max, float)
-                or not math.isfinite(temp_min)
-                or not math.isfinite(temp_max)
-                or temp_min >= temp_max
-                or not self._has_finite_coefficients(coefficients)
+                low is None
+                or high is None
+                or not math.isfinite(high)
+                or not 0 < low < high
+                or line[22:23] != '7'
             ):
-                logger.warning('Invalid interval values at line %d', index + 1)
-                return None
-
+                raise ValueError(f'Invalid temperature interval at line {number}')
+            # The evaluator assumes the NASA-9 powers. An explicit alternative
+            # basis cannot be interpreted as the same nine coefficients.
+            if line[23:63].strip():
+                powers = [self.parse_float(line[i : i + 5]) for i in range(23, 63, 5)]
+                if powers[:7] != [-2, -1, 0, 1, 2, 3, 4] or (
+                    line[58:63].strip() and powers[7] != 0
+                ):
+                    raise ValueError(f'Invalid temperature powers at line {number}')
+            heat = interval['h_298_to_0']
+            if line[65:80].strip() and (heat is None or not math.isfinite(heat)):
+                raise ValueError(f'Invalid enthalpy increment at line {number}')
+            first, row4 = self._record(records, index + 1)
+            second, row5 = self._record(records, index + 2)
+            for row_number, row in ((first, row4), (second, row5)):
+                if row[80:].strip():
+                    raise ValueError(f'Misaligned coefficients at line {row_number}')
+            # The unused eighth polynomial field must be blank or zero.
+            if row5[32:48].strip() and self.parse_float(row5[32:48]) != 0:
+                raise ValueError(f'Unexpected extra coefficient at line {second}')
+            coefficients = self.parse_coefficients_record([row4, row5])
+            for key, value in coefficients.items():
+                if value is None or not math.isfinite(value):
+                    number = first if key in ('a1', 'a2', 'a3', 'a4', 'a5') else second
+                    raise ValueError(f'Invalid coefficient {key} at line {number}')
             intervals.append((interval, coefficients))
-            index += 3
-
-        return intervals, index
+        return intervals
 
     # ------------------------------------------------------------------
     # Species/interval insertion helpers
     # ------------------------------------------------------------------
+    def _store_record(
+        self,
+        dataset: str,
+        block: list[tuple[int, str]],
+        species_id: int | None,
+        intervals: list[tuple[dict[str, Any], dict[str, Any]]],
+    ) -> int:
+        """Preserve each occurrence, even when the legacy view omits a fit."""
+        assert self.conn is not None
+        number, header = block[0]
+        name, comments = self.parse_species_record(header)
+        info = block[1][1]
+        code = info[50:52].strip()
+        detail = self.classify_phase_detail(name, code) if intervals else None
+        self.conn.execute(
+            """INSERT INTO phase_records
+               (species_id,dataset,source_line,name,phase_code,phase_detail,
+                composition,reference_code,comments,raw_record)
+               VALUES (?,?,?,?,?,?,?,?,?,?)
+               ON CONFLICT(dataset,source_line) DO NOTHING""",
+            (
+                species_id,
+                dataset,
+                number,
+                name,
+                int(code),
+                detail,
+                info[10:50].strip(),
+                info[3:9].strip(),
+                comments,
+                '\n'.join(line for _, line in block),
+            ),
+        )
+        record_id = int(
+            self.conn.execute(
+                'SELECT id FROM phase_records WHERE dataset=? AND source_line=?',
+                (dataset, number),
+            ).fetchone()[0]
+        )
+        for ordinal, (bounds, coeffs) in enumerate(intervals, 1):
+            low, high = bounds['temp_min'], bounds['temp_max']
+            # A matching range alone does not prove coefficient identity.
+            match = self.conn.execute(
+                """SELECT t.id FROM temperature_intervals t
+                   JOIN coefficients c ON c.interval_id=t.id
+                   WHERE t.species_id=? AND t.temp_min=? AND t.temp_max=?
+                   AND (a1,a2,a3,a4,a5,a6,a7,b1,b2)=(?,?,?,?,?,?,?,?,?)""",
+                (species_id, low, high, *coeffs.values()),
+            ).fetchone()
+            self.conn.execute(
+                """INSERT INTO phase_intervals VALUES (?,?,?,?,?)
+                   ON CONFLICT(record_id,ordinal)
+                   DO UPDATE SET interval_id=excluded.interval_id""",
+                (record_id, ordinal, match[0] if match else None, low, high),
+            )
+        return record_id
+
     def _find_species_id(self, name: str) -> int | None:
         """Return the database id of an existing species, or None."""
         if self.cursor is None:
@@ -528,7 +615,7 @@ class ThermoDBBuilder:
 
         A species is inserted only after every declared interval and its two
         coefficient records have been parsed and validated.  Malformed blocks
-        are skipped without leaving partial rows behind.
+        raise ValueError and roll back the entire import.
 
         Args:
             merge_duplicates: If False (default), a species whose name already
@@ -543,71 +630,92 @@ class ThermoDBBuilder:
             raise RuntimeError('Database not connected')
         if self.conn is None:
             raise RuntimeError('Database not connected')
-        lines = self.read_thermo_file()
-
-        if not lines:
-            logger.warning('Empty thermo.inp file!')
-            return
-
-        metadata_line = lines[1] if len(lines) > 1 else ''
-        metadata_parts = metadata_line.split()
+        source = self.inp_file.read_bytes().replace(b'\r\n', b'\n')
+        records = self._read_records(source)
+        dataset = hashlib.sha256(source).hexdigest()
+        number, header = self._record(records, 0)
+        if header.strip().upper() != 'THERMO':
+            raise ValueError(f'Expected THERMO at line {number}')
+        number, metadata = self._record(records, 1)
+        metadata_parts = metadata.split()
+        bounds = [self.parse_float(v) or 0.0 for v in metadata_parts[:4]]
+        if (
+            len(bounds) != 4
+            or any(not math.isfinite(v) or v <= 0 for v in bounds)
+            or any(x >= y for x, y in pairwise(bounds))
+        ):
+            raise ValueError(f'Invalid temperature metadata at line {number}')
         species_count = 0
         existing_count = 0
-        skipped = 0
+        reference_only = 0
 
+        self.conn.execute('BEGIN')
         try:
-            self.conn.execute('BEGIN')
+            _migrate_phase_schema(self.conn)
             self.write_metadata()
-            if len(metadata_parts) >= 4:
-                self.cursor.execute(
-                    """
-                    INSERT INTO file_metadata
-                        (id, temp_min_global, temp_500_K, temp_1500_K,
-                         temp_max_global, reference_date)
-                    VALUES (1, ?, ?, ?, ?, ?)
-                    ON CONFLICT(id) DO UPDATE SET
-                        temp_min_global = excluded.temp_min_global,
-                        temp_500_K = excluded.temp_500_K,
-                        temp_1500_K = excluded.temp_1500_K,
-                        temp_max_global = excluded.temp_max_global,
-                        reference_date = excluded.reference_date
-                    """,
-                    (
-                        self.parse_float(metadata_parts[0]),
-                        self.parse_float(metadata_parts[1]),
-                        self.parse_float(metadata_parts[2]),
-                        self.parse_float(metadata_parts[3]),
-                        metadata_parts[4] if len(metadata_parts) > 4 else None,
-                    ),
-                )
+            self.cursor.execute(
+                """
+                INSERT INTO file_metadata
+                    (id, temp_min_global, temp_500_K, temp_1500_K,
+                     temp_max_global, reference_date)
+                VALUES (1, ?, ?, ?, ?, ?)
+                ON CONFLICT(id) DO UPDATE SET
+                    temp_min_global = excluded.temp_min_global,
+                    temp_500_K = excluded.temp_500_K,
+                    temp_1500_K = excluded.temp_1500_K,
+                    temp_max_global = excluded.temp_max_global,
+                    reference_date = excluded.reference_date
+                """,
+                (*bounds, metadata_parts[4] if len(metadata_parts) > 4 else None),
+            )
 
             index = 2
-            while index < len(lines):
-                if not self.is_species_header(lines[index]) or index + 1 >= len(lines):
+            while index < len(records):
+                number, header = records[index]
+                if header.strip().upper() in ('END PRODUCTS', 'END REACTANTS', 'END'):
                     index += 1
                     continue
-
-                species_name, comments = self.parse_species_record(lines[index])
-                general_info = self.parse_general_info_record(lines[index + 1])
-                num_intervals = general_info.get('num_intervals', 0)
-                if not isinstance(num_intervals, int) or num_intervals <= 0:
-                    index += 1
-                    continue
-
-                parsed_intervals = self._parse_intervals(
-                    lines, index + 2, num_intervals
-                )
-                if parsed_intervals is None:
-                    logger.warning(
-                        'Skipping malformed species block at line %d: %s',
-                        index + 1,
-                        species_name,
+                if not self.is_species_header(header):
+                    raise ValueError(f'Invalid species header at line {number}')
+                start = index
+                species_name, comments = self.parse_species_record(header)
+                number, line = self._record(records, index + 1)
+                general_info = self.parse_general_info_record(line)
+                mass = general_info['molecular_weight']
+                heat = general_info['heat_of_formation']
+                if (
+                    not line[:2].strip().isdigit()
+                    or not general_info['phase_code'].isdigit()
+                    or mass is None
+                    or not math.isfinite(mass)
+                    or mass <= 0
+                    or heat is None
+                    or not math.isfinite(heat)
+                ):
+                    raise ValueError(
+                        f'Invalid species data for {species_name} at line {number}'
                     )
-                    skipped += 1
+                num_intervals = general_info['num_intervals']
+                index += 2
+                if num_intervals == 0:
+                    # CEA reactants with a single reference point have no fit.
+                    number, line = self._record(records, index)
+                    ref = self.parse_float(line[:11])
+                    if (
+                        ref is None
+                        or not math.isfinite(ref)
+                        or ref <= 0
+                        or self.parse_float(line[11:22]) != 0
+                        or line[22:23] != '0'
+                    ):
+                        raise ValueError(f'Invalid reference record at line {number}')
+                    self._store_record(dataset, records[start : index + 1], None, [])
+                    reference_only += 1
                     index += 1
                     continue
 
-                intervals, next_index = parsed_intervals
+                intervals = self._parse_intervals(records, index, num_intervals)
+                index += 3 * num_intervals
 
                 existing_id = self._find_species_id(species_name)
                 if existing_id is None:
@@ -665,19 +773,73 @@ class ThermoDBBuilder:
                             )
                         self._update_num_intervals(existing_id)
 
-                index = next_index
+                self._store_record(
+                    dataset,
+                    records[start:index],
+                    self._find_species_id(species_name),
+                    intervals,
+                )
+
+            # Only adjacent records of the same composition are candidates.
+            # A shared boundary does not establish first-order coexistence.
+            self.conn.execute(
+                """
+                WITH ordered AS (
+                    SELECT *, lag(id) OVER (ORDER BY source_line) AS prior
+                    FROM phase_records WHERE dataset=?
+                )
+                INSERT INTO phase_transitions(lower_id, upper_id, temperature, kind)
+                SELECT a.id,b.id,l.temp_max,'undetermined'
+                FROM ordered b JOIN phase_records a ON a.id=b.prior
+                JOIN phase_intervals l ON l.record_id=a.id
+                JOIN phase_intervals r ON r.record_id=b.id AND r.ordinal=1
+                WHERE a.phase_code>0 AND b.phase_code>0
+                AND a.composition=b.composition AND a.composition!=''
+                AND l.temp_max=r.temp_min
+                AND l.ordinal=(SELECT MAX(ordinal) FROM phase_intervals
+                               WHERE record_id=a.id)
+                ON CONFLICT DO NOTHING
+            """,
+                (dataset,),
+            )
+            if dataset == _GLENN_DATASET:
+                self.conn.executemany(
+                    """
+                    UPDATE phase_transitions SET kind='first_order', pressure_pa=101325,
+                        evidence=? WHERE temperature=?
+                        AND lower_id IN (SELECT id FROM phase_records
+                            WHERE dataset=? AND name=?)
+                        AND upper_id IN (SELECT id FROM phase_records
+                            WHERE dataset=? AND name=?)
+                    """,
+                    [
+                        (
+                            f'https://janaf.nist.gov/tables/{ref}.html'
+                            if not ref.startswith('NASA/')
+                            else ref,
+                            temp,
+                            dataset,
+                            low,
+                            dataset,
+                            high,
+                        )
+                        for low, high, temp, ref in _TRANSITIONS
+                    ],
+                )
+            if not (species_count or existing_count or reference_only):
+                raise ValueError(f'No species records after line {records[1][0]}')
 
             self.cursor.execute(
-                'UPDATE file_metadata SET total_species = ? WHERE id = 1',
-                (species_count,),
+                'UPDATE file_metadata SET total_species = '
+                '(SELECT COUNT(*) FROM species) WHERE id = 1'
             )
             self.conn.commit()
-        except Exception:
+        except BaseException:
             self.conn.rollback()
             raise
 
         logger.info('=' * 70)
         logger.info('New species loaded: %d', species_count)
         logger.info('Already existing: %d', existing_count)
-        logger.info('Malformed species blocks skipped: %d', skipped)
+        logger.info('Reference-only records: %d', reference_only)
         logger.info('Database: %s', self.db_file)
