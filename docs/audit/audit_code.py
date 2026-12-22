@@ -547,11 +547,103 @@ def refit_audit() -> list[dict[str, Any]]:
 _PILOT_LIMITS = ((0.01, 1e-3), (10., 1e-3), (0.01, 1e-4))
 
 
+def release_audit():
+    """Read-only verification. Independent polynomial evaluators use identical inputs."""
+    import cantera as ct
+    import mpmath as mp
+    from pyglenn import CoefficientModel, MonteCarloConfig, NASACoefficients, __version__
+
+    with ThermochemicalCalculator() as calc, mp.workdps(60):
+        db = calc.db
+        r = calc.r_ref
+        lines = resources.files('pyglenn').joinpath('data/thermo.inp').read_text('latin1').splitlines()
+        rows = db.conn.execute("""SELECT source_line, ordinal, t.temp_min, t.temp_max,
+            t.h_298_to_0, a1,a2,a3,a4,a5,a6,a7,b1,b2 FROM phase_records p
+            JOIN phase_intervals i ON i.record_id=p.id
+            JOIN temperature_intervals t ON t.id=i.interval_id
+            JOIN coefficients c ON c.interval_id=t.id""").fetchall()
+        if len(rows) != 3795:
+            raise ValueError('Incomplete interval mapping')
+        peaks = np.zeros((2, 3))
+        identities = np.zeros(2)
+        for line, ordinal, lo, hi, offset, *coeff in rows:
+            start = line + 1 + 3*(ordinal-1)
+            header, first, second = lines[start:start+3]
+            fields = [s[k:k+16] for s in (first,second) for k in range(0,80,16)]
+            source = [float(x.replace('D','E')) for x in fields[:7]+fields[8:]]
+            if source != coeff or [lo,hi,offset] != [float(header[:11]),float(header[11:22]),float(header[65:] or 0)]:
+                raise ValueError(f'Input mismatch at line {start+1}')
+            co = NASACoefficients(*coeff)
+            other = ct.Nasa9PolyMultiTempRegion(lo, hi, 1e5, [1,lo,hi,*coeff])
+
+            def evaluate(t):
+                return np.array([db.calculate_cp(co,t),db.calculate_h(co,t)*t,db.calculate_s(co,t)])*r
+
+            mid = (lo+hi)/2
+            step = min(mid*1e-5,(hi-lo)/4)
+            slopes = (evaluate(mid+step)-evaluate(mid-step))/(2*step)
+            identities = np.maximum(identities,abs(slopes[1:]*[1,mid]-evaluate(mid)[0]))
+            for t in (lo, math.nextafter(lo,hi), mid, math.nextafter(hi,lo), hi):
+                x = mp.mpf(t)
+                cp = h = s = mp.mpf(0)
+                for k,v in enumerate(coeff[:7],-2):
+                    cp += v*x**k
+                    h += v*(mp.log(x) if k==-1 else x**(k+1)/(k+1))
+                    s += v*(mp.log(x) if k==0 else x**k/k)
+                precise = np.array([cp,h+coeff[7],s+coeff[8]],float)*r
+                cantera = np.array([other.cp(t),other.h(t),other.s(t)])*r/ct.gas_constant
+                errors = abs(evaluate(t)-np.stack([precise,cantera]))
+                if not np.isfinite(errors).all():
+                    raise ValueError('Nonfinite evaluator output')
+                peaks = np.maximum(peaks,errors)
+
+        with open(os.path.join(SCRIPT_DIR,'shomate_reference.json'), encoding='utf8') as f:
+            refs = json.load(f)['species']
+        bands = {}
+        for name, ref in refs.items():
+            sid = calc.get_available_species(name,exact_match=True)[0].id
+            lower,upper = db.get_temperature_bounds(sid)
+            for block in ref['ranges']:
+                a,b = max(lower,block['Tmin']),min(upper,block['Tmax'])
+                if a>b:
+                    continue
+                for t in np.linspace(a,b,17):
+                    d = calc.discrepancy(sid,float(t))
+                    if d.status != 'available':
+                        raise ValueError((name,t,d.reason))
+                    entry = next(z for z in ref['ranges'] if z['Tmin']<=t<=z['Tmax'])
+                    p = calc.calculate_properties(sid,t)
+                    actual = [d.delta_cp,d.delta_h,d.delta_s]
+                    expected = [p.cp-shomate_cp(entry,t),
+                        p.h_relative-calc.calculate_properties(sid,298.15).h_relative-1000*shomate_h(entry,t),
+                        p.s-shomate_s(entry,t)]
+                    np.testing.assert_allclose(actual,expected,atol=1e-8,rtol=0)
+                    key = f"{ref['phase']} / " + ('<=1000' if t<=1000 else '1000-3000' if t<=3000 else '>3000')
+                    band = bands.setdefault(key,{'count':0,'max_abs':[0.,0.,0.]})
+                    band['count'] += 1
+                    band['max_abs'] = np.maximum(band['max_abs'],np.abs(actual)).tolist()
+        sid = calc.get_available_species('O2',exact_match=True)[0].id
+        v = np.array([100,1,.01,1e-5,1e-8,1e-11,1e-14,10,.01])
+        model = CoefficientModel(np.outer(v,v)+np.diag(v*v),'synthetic',distribution='normal')
+        uq = calc.uncertainty(sid,1000,model=model,
+                              monte_carlo=MonteCarloConfig(20261222,25000))
+        estimates = dict(uq.monte_carlo.estimates)
+        return dict(version=__version__,cantera=ct.__version__,mpmath=mp.__version__,
+                    intervals=len(rows),identity_max=identities.tolist(),max_abs=peaks.tolist(),
+                    shomate=bands,mc_std_relative=(np.array(estimates['std'])/uq.std-1).tolist(),
+                    mc_mean_in_std=((np.array(estimates['mean'])-uq.mean)/uq.std).tolist())
+
+
 def main():
     parser = argparse.ArgumentParser(description='PyGlenn thermodynamic audits')
     parser.add_argument('--gibbs', action='store_true', help='Print phase audit as JSON')
     parser.add_argument('--refit', action='store_true', help='Print NASA-9 refit pilot as JSON')
+    parser.add_argument('--release', action='store_true', help='Verify the installed distribution')
     args = parser.parse_args()
+    if args.release:
+        logging.getLogger('pyglenn').setLevel(logging.WARNING)
+        print(json.dumps(release_audit(), indent=2, allow_nan=False))
+        return
     if args.refit:
         print(json.dumps(refit_audit(), indent=2, allow_nan=False))
         return

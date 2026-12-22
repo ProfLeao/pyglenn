@@ -10,8 +10,78 @@ properties computed by the library against the **NIST‑JANAF**
 reference values (Chase, 1998).
 
 
-Methodology
-===========
+Release verification for 0.6.0
+==============================
+
+Run ``python docs/audit/audit_code.py --release`` with Cantera 3.2.0
+and mpmath 1.4.1. Values below use molar SI units in Cp, H, S order.
+
+1. Central differences of H and S at each interval midpoint, with step
+   min(T/100000, width/4), gave maximum absolute differences from Cp of
+   0.00192 and 0.01096 J/(mol K) for dH/dT and T dS/dT. These observations
+   include subtraction error. Adjacent fits were evaluated independently
+   at each endpoint and its inner floating-point neighbor. Physical
+   transition jumps are treated separately in the Gibbs audit below.
+2. All 3795 coefficient vectors, bounds and enthalpy offsets matched
+   fixed-width fields at their original CEA input lines. This is a file
+   comparison. The CEA solver was not run. At five temperatures per
+   interval (limits, inner neighbors and midpoint), maximum absolute
+   differences from a 60-digit power sum were 7.35e-8, 8.19e-6 and 1.27e-7.
+   Cantera NASA-9 with identical coefficients and normalized gas constant
+   gave 3.10e-8, 9.00e-6 and 9.68e-10. Agreement tests evaluation only.
+3. The following sampled absolute maxima compare 18 species with the
+   WebBook transcription in ``docs/audit/shomate_reference.json``.
+   Each of 40 intersected ranges contributes 17 points including endpoints.
+   Shared endpoints count twice using the lower fit. H uses increments
+   since 298.15 K. Results are descriptive and include model differences.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Phase and T (K)
+     - Samples
+     - Cp
+     - H
+     - S
+   * - Gas through 1000
+     - 177
+     - 1.829
+     - 482
+     - 0.759
+   * - Gas above 1000 through 3000
+     - 159
+     - 11.770
+     - 12058
+     - 6.597
+   * - Gas above 3000
+     - 140
+     - 39.808
+     - 91184
+     - 24.168
+   * - Condensed through 1000
+     - 133
+     - 15.601
+     - 431
+     - 0.514
+   * - Condensed above 1000 through 3000
+     - 71
+     - 7.123
+     - 2678
+     - 1.328
+
+Methane at 6000 K gives the largest gas differences. Both ranges agree
+with the transcription of the `WebBook methane table`_.
+The 3000 K split is descriptive. It imposes no package limit.
+
+.. _WebBook methane table: https://webbook.nist.gov/cgi/cbook.cgi?ID=C74828&Mask=1&Units=SI
+
+For O2 at 1000 K, a synthetic correlated normal model with four independent
+replicates of 25000 draws (seed 20261222) gave standard deviations within
+0.49 percent of analytical values. Mean errors were below 0.007 propagated
+standard deviations. This checks the algorithm only.
+
+Earlier seven-gas methodology
+=============================
 
 **Reference:** NIST reference properties are computed via the Shomate
 equation:
@@ -21,15 +91,15 @@ equation:
    C_p^\circ(T) &= A + B\,t + C\,t^2 + D\,t^3 + E\,t^{-2} \\[4pt]
    H^\circ(T) - H^\circ(298.15) &=
    A\,t + B\,\frac{t^2}{2} + C\,\frac{t^3}{3} + D\,\frac{t^4}{4}
-   - E\,t^{-1} + F \\[4pt]
+   - E\,t^{-1} + F - H \\[4pt]
    S^\circ(T) &=
    A\ln t + B\,t + C\,\frac{t^2}{2} + D\,\frac{t^3}{3}
    - E\,\frac{t^{-2}}{2} + G
 
-where :math:`t = T / 1000` and the coefficients *A*–*G* were extracted
+where :math:`t = T / 1000` and the coefficients *A*–*H* were extracted
 directly from the `NIST Chemistry WebBook (SRD 69)`_.
 
-**pyglenn:** Properties are calculated from NASA‑7 polynomials stored
+**pyglenn:** Properties are calculated from NASA‑9 polynomials stored
 in the bundled SQLite database (``thermo.db``).
 
 **Domain:** 300–3000 K, 55 equally spaced points.
@@ -234,7 +304,7 @@ Interpretation
 
 * **Cp and S° — Excellent agreement.** For all 7 species, the mean
   relative error in :math:`C_p` and :math:`S^\circ` is below 1%,
-  with RMSE typically under 0.5%.  This confirms that NASA‑7
+  with RMSE typically under 0.5%.  This confirms that NASA‑9
   polynomials produce results virtually identical to the Shomate
   equation for these properties.
 
