@@ -52,7 +52,8 @@ python docs/audit/audit_code.py --refit
 ## Verificação adicional da candidata 0.6.0
 
 - [ ] Registrar revisão, ambientes e fontes. Rodar a suíte em Python
-  3.10–3.12 e repetir os testes com o wheel instalado fora do checkout,
+  3.10–3.14 no Linux e repetir os testes com o wheel instalado fora do
+  checkout nessas versões no Linux e em 3.14 no Windows e no macOS,
   confirmando o caminho do módulo importado. Conferir sdist, wheel,
   `py.typed`, dados e CLI. Verificar instalação básica apenas com NumPy.
 - [x] Comparar a reconstrução da CLI com a do script por espécie, intervalo

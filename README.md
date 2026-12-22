@@ -193,7 +193,7 @@ A PDF of the paper is available at
 
 ## Requirements
 
-- Python ≥ 3.10
+- Python ≥ 3.10 (tested on 3.10 through 3.14)
 - NumPy ≥ 1.21
 - SQLite3 (stdlib)
 

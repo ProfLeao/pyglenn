@@ -26,8 +26,9 @@ touching `sys.path`. The extras install the tooling:
 - `doc`: sphinx, renku-sphinx-theme, myst-nb, matplotlib
 - `examples`: jupyterlab, matplotlib
 
-Python 3.10, 3.11, and 3.12 are supported. NumPy is the only runtime
-dependency.
+CI tests Python 3.10 through 3.14 on Linux. The release workflow tests
+the installed wheel on those versions on Linux and on Python 3.14 on
+Windows and macOS. NumPy is the only runtime dependency.
 
 ## Project layout
 
