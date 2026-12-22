@@ -23,8 +23,12 @@ docs/build/
 docs/source/audit/
 docs/source/examples/
 
-# JOSS paper PDF (generated locally, not tracked)
+# Local JOSS files
 docs/paper_JOSS/paper.pdf
+/docs/paper_JOSS/figures/figure1.pdf
+/docs/paper_JOSS/figures/figure1.png
+/scripts/generate_joss_figure.py
+/PyGlenn_0.6.0_Guia_de_Transferencia_Astra.md
 
 # Tool caches
 .mypy_cache/
