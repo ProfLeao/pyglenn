@@ -102,7 +102,8 @@ directly from the `NIST Chemistry WebBook (SRD 69)`_.
 **pyglenn:** Properties are calculated from NASA‑9 polynomials stored
 in the bundled SQLite database (``thermo.db``).
 
-**Domain:** 300–3000 K, 55 equally spaced points.
+The grid runs from 300 to 3000 K in 50 K steps. Only points inside
+the Shomate domain are included.
 
 **Error metrics:**
 
@@ -146,196 +147,67 @@ Validated Species
      - Sulfur dioxide
      - SO\ :sub:`2`
 
-Graphical Results
-=================
+Seven-gas plots
+===============
 
-Cp(T) — Heat Capacity
----------------------
+The upper panels show both catalogs. The lower panels give relative
+differences in percent and signed differences in the indicated units.
 
 .. figure:: audit/validation_01_Cp.png
-   :alt: Cp(T) — pyglenn vs NIST-JANAF
-   :align: center
-   :figwidth: 95%
+   :alt: Molar heat capacities and their differences over the shared temperature range
 
-   Comparison of :math:`C_p(T)` for the 7 species.
-   Top panels: overlaid absolute values.
-   Bottom panel: relative error (%).
-
-
-ΔH°(298→T) — Enthalpy Change
------------------------------
+   Molar heat capacity at constant pressure.
 
 .. figure:: audit/validation_02_Enthalpy.png
-   :alt: ΔH° — pyglenn vs NIST-JANAF
-   :align: center
-   :figwidth: 95%
+   :alt: Sensible enthalpy relative to 298.15 K for seven gases
 
-   Comparison of :math:`\Delta H^\circ(298.15 \rightarrow T)`
-   for the 7 species.  The large relative error near 298 K is a
-   mathematical artefact — the denominator :math:`\Delta H
-   \rightarrow 0`.
-
-
-S°(T) — Absolute Entropy
--------------------------
+   Enthalpy increments use each catalog's own reference at 298.15 K.
 
 .. figure:: audit/validation_03_Entropy.png
-   :alt: S°(T) — pyglenn vs NIST-JANAF
-   :align: center
-   :figwidth: 95%
+   :alt: Standard molar entropy and differences for seven gases
 
-   Comparison of :math:`S^\circ(T)` for the 7 species.
-   Top panels: overlaid absolute values.
-   Bottom panel: relative error (%).
-
-
-Consolidated Error Panel
-------------------------
+   Entropy retains its standard-state reference.
 
 .. figure:: audit/validation_errors.png
-   :alt: Relative errors — Cp, ΔH, S°
-   :align: center
-   :figwidth: 95%
+   :alt: Relative differences for heat capacity, sensible enthalpy and entropy
 
-   Relative error (%) for :math:`C_p`, :math:`\Delta H`, and
-   :math:`S` across all 7 species in a single 3‑column panel.
+   Relative differences for the three properties on the common grid.
 
+Statistics for the seven gases
+===============================
 
-Statistical Summary
-===================
+The summary below is generated from the same calculations as the plots.
+Each gas contributes 55 points except water vapor, whose Shomate range
+starts at 500 K. Its 51 points bring the total to 381.
 
-.. list-table::
-   :header-rows: 1
-   :align: left
-   :widths: 12 12 18 22 14
-
-   * - Species
-     - Property
-     - Mean error (%)
-     - Max abs. error (%)
-     - RMSE (%)
-   * - CO
-     - Cp
-     - +0.024
-     - 0.198
-     - 0.067
-   * - CO
-     - ΔH
-     - −0.381
-     - 18.727
-     - 2.527
-   * - CO
-     - S°
-     - +0.001
-     - 0.005
-     - 0.002
-   * - CO\ :sub:`2`
-     - Cp
-     - −0.025
-     - 0.117
-     - 0.043
-   * - CO\ :sub:`2`
-     - ΔH
-     - +0.541
-     - 26.681
-     - 3.600
-   * - CO\ :sub:`2`
-     - S°
-     - −0.002
-     - 0.005
-     - 0.003
-   * - H\ :sub:`2`\ O
-     - Cp
-     - +0.845
-     - 1.940
-     - 1.094
-   * - H\ :sub:`2`\ O
-     - ΔH
-     - +0.310
-     - 0.879
-     - 0.423
-   * - H\ :sub:`2`\ O
-     - S°
-     - +0.053
-     - 0.171
-     - 0.077
-   * - NH\ :sub:`3`
-     - Cp
-     - −0.632
-     - 1.071
-     - 0.716
-   * - NH\ :sub:`3`
-     - ΔH
-     - −1.757
-     - 62.475
-     - 8.452
-   * - NH\ :sub:`3`
-     - S°
-     - −0.117
-     - 0.220
-     - 0.141
-   * - SO\ :sub:`2`
-     - Cp
-     - −0.464
-     - 0.620
-     - 0.490
-   * - SO\ :sub:`2`
-     - ΔH
-     - +0.677
-     - 48.323
-     - 6.527
-   * - SO\ :sub:`2`
-     - S°
-     - −0.068
-     - 0.121
-     - 0.077
-
-.. note::
-
-   The large maximum errors in :math:`\Delta H` for CO, CO₂, NH₃,
-   and SO₂ occur exclusively near 298.15 K, where
-   :math:`\Delta H^\circ(298.15 \rightarrow T) \rightarrow 0` and
-   the relative error diverges mathematically.  **RMSE** and **mean
-   error** are more representative metrics of overall quality.
-
+.. literalinclude:: audit/validation_summary.txt
+   :language: text
 
 Interpretation
 ==============
 
-* **Cp and S° — Excellent agreement.** For all 7 species, the mean
-  relative error in :math:`C_p` and :math:`S^\circ` is below 1%,
-  with RMSE typically under 0.5%.  This confirms that NASA‑9
-  polynomials produce results virtually identical to the Shomate
-  equation for these properties.
+Each model supplies its own enthalpy reference. For ammonia at 300 K,
+pyglenn gives 65.96 J/mol above its value at 298.15 K. Shomate gives
+64.71 J/mol. The difference of about 1.25 J/mol corresponds to 1.93%.
+A small denominator magnifies a given difference near the reference
+temperature. Inspect the signed difference in physical units alongside
+relative statistics. Comparing RMS values across species also requires
+attention to the different lower temperature limit for water.
 
-* **ΔH — Numerical artefact near 298 K.** The relative error in
-  :math:`\Delta H` spikes near the reference temperature because the
-  denominator approaches zero.  Excluding points below ~400 K, the
-  mean error stays within ±2% for all species.
-
-* **H₂O — Best overall case.** Water shows the lowest and most
-  balanced errors across all three properties, with RMSE < 1.1%
-  for each.
-
-* **NH₃ — Worst case.** Ammonia exhibits the highest RMSE in ΔH
-  (8.45%), still dominated by the low‑temperature artefact.
-  Cp and S° remain below 1% RMSE.
-
-
-Full Dataset
+Reproduction
 ============
 
-The CSV file with all 385 validation points (7 species × 55
-temperatures) is available for download:
+Run ``python docs/audit/audit_code.py`` from the checkout with pyglenn
+and Matplotlib installed. Keep the reference JSON beside the script.
+The command regenerates the four plots, CSV and summary in ``docs/audit``.
+The CSV columns ending in ``_abs_err`` retain signed differences in the
+original units for compatibility. Enthalpy is in J/mol in the CSV and
+kJ/mol in the figures.
 
-:download:`⬇ pyglenn_vs_nist.csv <audit/pyglenn_vs_nist.csv>`
-
-The audit source code and plain‑text summary can also be found in
-the repository:
-
-* :download:`📄 validation_summary.txt <audit/validation_summary.txt>`
-* :download:`🐍 audit_code.py <audit/audit_code.py>`
-
+* :download:`Seven-gas data <audit/pyglenn_vs_nist.csv>`
+* :download:`Statistics <audit/validation_summary.txt>`
+* :download:`Python script <audit/audit_code.py>`
+* :download:`Shomate coefficients <audit/shomate_reference.json>`
 
 Condensed-phase Gibbs audit (0.6.0 pilot)
 =========================================

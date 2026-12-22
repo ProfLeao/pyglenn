@@ -13,9 +13,9 @@ coefficients were extracted directly from the NIST Chemistry WebBook
 (SRD 69).
 
 Outputs (saved alongside this script):
-  - validation_01_Cp.png        Cp(T) overlay + relative/absolute error
-  - validation_02_Enthalpy.png  ΔH°(298→T) overlay + relative/absolute error
-  - validation_03_Entropy.png   S°(T) overlay + relative/absolute error
+  - validation_01_Cp.png        Cp(T) overlay + relative and signed differences
+  - validation_02_Enthalpy.png  ΔH°(298.15→T) overlay + relative and signed differences
+  - validation_03_Entropy.png   S°(T) overlay + relative and signed differences
   - validation_errors.png       3-panel relative error only (Cp, ΔH, S°)
   - pyglenn_vs_nist.csv         Complete data with per-point error metrics
   - validation_summary.txt      Per-species aggregated statistics
@@ -102,7 +102,7 @@ def nist_reference(species: str, T: float) -> dict[str, float]:
 
 def rel_error(calc: float, ref: float) -> float:
     if abs(ref) < 1e-12:
-        return 0.0
+        raise ValueError('Relative difference undefined for a zero reference')
     return (calc - ref) / abs(ref) * 100.0
 
 def abs_error(calc: float, ref: float) -> float:
@@ -194,15 +194,13 @@ def generate_csv(results: dict[str, Any], filename: str):
 def generate_summary(results: dict[str, Any], filename: str):
     lines: list[str] = []
     lines.append('=' * 90)
-    lines.append('  VALIDATION SUMMARY — pyglenn × NIST-JANAF')
+    lines.append('  Seven gases compared with NIST Shomate data')
     lines.append('=' * 90)
     lines.append(f'  Temperature range: {T_MIN:.0f} – {T_MAX:.0f} K')
-    lines.append(f'  Number of points:  {T_PTS}')
+    lines.append(f'  Grid: {T_PTS} temperatures, {sum(map(len, results.values()))} valid rows')
     lines.append(f'  Reference:         NIST-JANAF (Chase, 1998)')
-    lines.append(f'  pyglenn database:  NASA-7 (bundled thermo.db)')
+    lines.append(f'  pyglenn database:  NASA-9 (bundled thermo.db)')
     lines.append('')
-    lines.append('  NOTE: CH₄ removed — systematic Cp bias >5%.')
-    lines.append('  NH₃ and SO₂ added as replacements.')
     lines.append('')
 
     for sp in sorted(results):
@@ -220,16 +218,13 @@ def generate_summary(results: dict[str, Any], filename: str):
         m_dh, x_dh, r_dh = stats(dh_e)
         m_s,  x_s,  r_s  = stats(s_e)
 
-        lines.append(f'  ─── {sp} ───')
+        lines.append(f'  {sp} ({len(temps)} points, {min(temps):g} to {max(temps):g} K)')
         lines.append(f'    Cp(T):  Mean={m_cp:+.4f}%  Max|err|={x_cp:.4f}%  RMSE={r_cp:.4f}%')
         lines.append(f'    ΔH(T):  Mean={m_dh:+.4f}%  Max|err|={x_dh:.4f}%  RMSE={r_dh:.4f}%')
         lines.append(f'    S°(T):  Mean={m_s:+.4f}%  Max|err|={x_s:.4f}%  RMSE={r_s:.4f}%')
         lines.append('')
 
-    lines.append('  ─── Notes ───')
-    lines.append('  * ΔH max|err| near 298 K is a mathematical artefact:')
-    lines.append('    relative error diverges as ΔH°(298.15→T) → 0.')
-    lines.append('    RMSE and mean are more representative.')
+    lines.append('  Small reference increments can amplify relative differences near 298.15 K.')
     lines.append('=' * 90)
 
     path = os.path.join(SCRIPT_DIR, filename)
@@ -246,7 +241,7 @@ COLORS = {
     'SO2': '#f781bf',
 }
 
-# ── Plot 1: Overlay + relative error + absolute error (3 figures) ─────────
+# ── Plot 1: Overlay + relative error + signed difference (3 figures) ─────────
 
 def _plot_overlay_and_errors(
     results: dict[str, Any],
@@ -256,7 +251,7 @@ def _plot_overlay_and_errors(
     filename: str,
     unit_abs: str,
 ):
-    """Generic helper: overlay + relative error + absolute error panels."""
+    """Generic helper: overlay + relative error + signed difference panels."""
     import matplotlib.pyplot as plt
     from matplotlib import gridspec
 
@@ -302,7 +297,7 @@ def _plot_overlay_and_errors(
     ax2.grid(True, alpha=0.25)
     ax2.set_xlim(T_MIN, T_MAX)
 
-    # Bottom-right — absolute error
+    # Bottom-right — signed difference
     ax3 = fig.add_subplot(gs[1, 1])
     for species in sorted(results.keys()):
         if not results[species]:
@@ -316,9 +311,9 @@ def _plot_overlay_and_errors(
                  linewidth=1.5, label=species)
     ax3.axhline(y=0, color='gray', linewidth=0.7, linestyle='--')
     abs_unit = 'kJ/mol' if property_key == 'dh_298' else unit_abs
-    ax3.set_ylabel(f'Absolute error [{abs_unit}]', fontsize=11)
+    ax3.set_ylabel(f'Signed difference [{abs_unit}]', fontsize=11)
     ax3.set_xlabel('Temperature [K]', fontsize=11)
-    ax3.set_title('Absolute error', fontsize=11)
+    ax3.set_title('Signed difference', fontsize=11)
     ax3.legend(fontsize=7, ncol=2)
     ax3.grid(True, alpha=0.25)
     ax3.set_xlim(T_MIN, T_MAX)
@@ -333,7 +328,7 @@ def generate_overlay_plots(results: dict[str, Any], prefix: str = 'validation'):
     _plot_overlay_and_errors(results, 'cp',     r'Cp [J/(mol·K)]',
         'Heat Capacity — Cp(T)  (solid=NIST, dashed=pyglenn)',
         f'{prefix}_01_Cp.png', 'J/(mol·K)')
-    _plot_overlay_and_errors(results, 'dh_298', r'ΔH°(298→T) [kJ/mol]',
+    _plot_overlay_and_errors(results, 'dh_298', r'ΔH°(298.15→T) [kJ/mol]',
         'Sensible Enthalpy — ΔH°(298.15 K → T)  (solid=NIST, dashed=pyglenn)',
         f'{prefix}_02_Enthalpy.png', 'J/mol')
     _plot_overlay_and_errors(results, 's',      r'S° [J/(mol·K)]',
@@ -353,7 +348,7 @@ def plot_error_panel(results: dict[str, Any], filename: str = 'validation_errors
 
     properties = [
         ('cp',     'Cp(T)',          'Cp relative error [%]'),
-        ('dh_298', u'ΔH°(298→T)',    u'ΔH relative error [%]'),
+        ('dh_298', u'ΔH°(298.15→T)',    u'ΔH relative error [%]'),
         ('s',      'S°(T)',           'S° relative error [%]'),
     ]
 
@@ -611,8 +606,6 @@ def main():
     print('  Range:    300 – 3000 K')
     print('  Reference: Chase, 1998 (NIST-JANAF 4th Ed.)')
     print()
-    print('  CH₄ removed — systematic Cp bias >5% in NASA-7 coefficients')
-    print('  NH₃ and SO₂ added as structurally diverse replacements')
     print(f'  Output dir: {SCRIPT_DIR}')
     print('=' * 70)
     print()

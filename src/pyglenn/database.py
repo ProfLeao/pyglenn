@@ -280,7 +280,7 @@ class ThermoDBQuery:
         self.conn.commit()
 
     # ------------------------------------------------------------------
-    # Species uncertainty (UQ-1, additive)
+    # Legacy comparison statistics
     # ------------------------------------------------------------------
     def _coefficient_model(
         self, species_id: int, number: int
@@ -360,7 +360,7 @@ class ThermoDBQuery:
         self.conn.commit()
 
     def populate_uncertainty(self, rows: Sequence[dict[str, Any]]) -> int:
-        """Insert or replace per-species uncertainty envelopes.
+        """Insert or replace historical per-species comparison statistics.
 
         Args:
             rows: Mappings keyed by the ``species_uncertainty`` columns;
@@ -404,7 +404,7 @@ class ThermoDBQuery:
         return len(rows)
 
     def get_uncertainty(self, species_id: int) -> dict[str, Any] | None:
-        """Return the stored uncertainty envelope for a species, if present.
+        """Return the historical comparison summary for a species, if present.
 
         Args:
             species_id: Database ID of the species.

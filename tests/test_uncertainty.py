@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for the UQ-1 ``species_uncertainty`` table and API."""
+"""Tests for historical comparisons, discrepancies and UQ-1 propagation."""
 
 from __future__ import annotations
 

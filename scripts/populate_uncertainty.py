@@ -1,17 +1,9 @@
 #!/usr/bin/env python3
-"""Populate the ``species_uncertainty`` table from the validated error budget.
+"""Install Shomate data and preserve legacy catalog comparisons.
 
-Reads ``docs/audit/species_error.csv`` (the UQ-1 pilot), fits a **per-phase**
-tier model (gas / condensed) on the validated subset, and writes a per-species
-uncertainty envelope for every species in the database:
-
-* validated species  -> ``source='nist-janaf'`` with their own measured stats;
-* all other species  -> ``source='extrapolated'`` with the tier statistics
-  (zero bias, two-sigma spread pooled from the validated species of the same
-  phase).
-
-The operation is idempotent (upsert on ``species_id``) and leaves the
-thermochemical rows untouched.
+The historical 2sigma columns contain twice an RMS difference. Pooled
+values for unsampled species are phase summaries with zero placeholders
+for bias. They provide no distribution or confidence interval.
 """
 
 from __future__ import annotations
@@ -37,8 +29,8 @@ def _pooled_rms(values: list[float]) -> float | None:
     return math.sqrt(sum(v * v for v in values) / len(values))
 
 
-def _two_sigma(values: list[float | None]) -> float | None:
-    """Two-sigma spread (2 x RMS) of the non-None values, or None if empty."""
+def _twice_rms(values: list[float | None]) -> float | None:
+    """Twice the RMS of the non-None values, or None if empty."""
     present = [v for v in values if v is not None]
     rms = _pooled_rms(present)
     return 2 * rms if rms is not None else None
@@ -76,14 +68,14 @@ def main(argv: list[str] | None = None) -> int:
         if phase in by_phase:
             by_phase[phase].append(row)
 
-    # Two-sigma spread per phase, pooled over the validated species.
+    # Twice the RMS per phase, pooled over the validated species.
     tiers: dict[str, dict[str, float | None]] = {}
     for phase in TIERS:
         rows = by_phase[phase]
         tiers[phase] = {
-            'cp_2sigma': _two_sigma([_f(r, 'cp_rel_rms_pct') for r in rows]),
-            'h_2sigma': _two_sigma([_f(r, 'h_rel_rms_pct') for r in rows]),
-            's_2sigma': _two_sigma([_f(r, 's_abs_rms_JmolK') for r in rows]),
+            'cp_2sigma': _twice_rms([_f(r, 'cp_rel_rms_pct') for r in rows]),
+            'h_2sigma': _twice_rms([_f(r, 'h_rel_rms_pct') for r in rows]),
+            's_2sigma': _twice_rms([_f(r, 's_abs_rms_JmolK') for r in rows]),
         }
 
     query = ThermoDBQuery(str(args.db))
