@@ -136,7 +136,7 @@ its range returns ``unavailable``. The species domain still applies.
 
 For UQ-1 the nominal values are means. Centered coefficient errors
 propagate exactly at fixed T through the linear NASA-9 equations.
-The output covariance is :math:`J\Sigma J^\mathsf{T}`. Order is a1 through a7, b1, b2.
+The output covariance is :math:`J\Sigma J^{\mathsf{T}}`. Order is a1 through a7, b1, b2.
 The unit strings are ``K^2, K, 1, K^-1, K^-2, K^-3, K^-4, K, 1``.
 Each covariance entry has the product of its parameter units.
 The bundled database has no documented matrices. A supplied model
