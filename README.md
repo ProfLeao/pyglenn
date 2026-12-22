@@ -121,17 +121,28 @@ print(f"cp_mass         = {mix.cp_mass:.2f} J/(kg·K)")
 
 ### CLI
 
+From the repository root, pass the database path explicitly.
+
 ```bash
-pyglenn query -s O2
+pyglenn query -d src/pyglenn/data/thermo.db -s O2
 ```
+
+The command searches by substring and displays properties for the first
+match. For a specific species, use the exact Python lookup above.
+Without `-d` the CLI looks for `thermo.db` in the current directory. A
+connection failure can print an error with a zero exit status.
 
 ### Rebuilding the database
 
-Only needed if the database is corrupted or you modify ``thermo.inp`` manually:
+To create a separate database from the source checkout, choose a fresh path.
 
 ```bash
-pyglenn build -i thermo.inp -o thermo.db
+pyglenn build -i src/pyglenn/data/thermo.inp -o my.db
+pyglenn validate -d my.db
 ```
+
+The release process also loads the Shomate ranges and historical summaries.
+See [the release checklist](RELEASE_CHECKLIST.md) for both steps.
 
 ## Database Structure
 
@@ -142,6 +153,10 @@ pyglenn build -i thermo.inp -o thermo.db
 | `coefficients` | NASA-9 polynomial coefficients (a1–a7, b1, b2) |
 | `file_metadata` | Global file metadata |
 | `metadata` | Dataset metadata, including its reference gas constant |
+| `phase_records` and `phase_intervals` | Original source blocks and their interval mappings |
+| `phase_transitions` | Candidates and documented transition evidence |
+| `coefficient_covariances` | Optional joint models by source and interval |
+| `shomate_v1` | Shomate reference intervals |
 | `species_uncertainty` | Deprecated aggregate comparison statistics |
 
 ## Gas Constants
@@ -150,8 +165,8 @@ pyglenn build -i thermo.inp -o thermo.db
 remains available through the compatibility alias `R`. NASA Glenn/CEA
 polynomials in newly built databases declare their fitted reference constant as
 `R_GLENN = 8.314510 J/(mol·K)` in SQLite metadata. The calculator reads that
-value automatically when it connects; legacy databases fall back to
-`R_UNIVERSAL` until explicitly migrated.
+value on connection. Writable legacy databases can acquire metadata on
+connection. Missing or unusable metadata triggers the `R_UNIVERSAL` fallback.
 
 ## Citing
 

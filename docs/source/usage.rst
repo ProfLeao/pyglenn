@@ -5,32 +5,38 @@ Usage
 Command-Line Interface
 =======================
 
-pyglenn provides a CLI for quick thermochemical lookups.
+From the repository root, specify the database path for the CLI.
 
 .. code-block:: bash
 
-   pyglenn --help
+   pyglenn query -d src/pyglenn/data/thermo.db -s O2
 
-Building the Database (optional)
-================================
+Without ``-d`` the command looks for ``thermo.db`` in the current
+directory. It prints properties for the first substring match. Check the
+species name and the connection message, since a failed connection can
+still return exit status zero.
 
-The database comes **pre-built and bundled** with the package.
-You only need to rebuild if:
+Building a separate database
+============================
 
-- The database file gets corrupted
-- You modify the ``thermo.inp`` coefficients manually
+The calculator can read the bundled database directly. To inspect a new
+build, use a temporary destination. This example requires a source checkout.
 
 .. code-block:: python
 
+   from pathlib import Path
+   from tempfile import TemporaryDirectory
    from pyglenn import ThermoDBBuilder
 
-   builder = ThermoDBBuilder('path/to/thermo.inp', 'thermo.db')
-   builder.connect()
-   try:
-       builder.create_tables()
-       builder.parse_and_load(merge_duplicates=True)
-   finally:
-       builder.close()
+   with TemporaryDirectory() as folder:
+       dest = Path(folder) / 'thermo.db'
+       builder = ThermoDBBuilder('src/pyglenn/data/thermo.inp', str(dest))
+       builder.connect()
+       try:
+           builder.create_tables()
+           builder.parse_and_load(merge_duplicates=True)
+       finally:
+           builder.close()
 
 Use a fresh output path when replacing a dataset. Both the command
 ``pyglenn build`` and the release rebuild script merge non-overlapping
@@ -41,41 +47,37 @@ not duplicate intervals or reset the species count.
 A malformed record aborts the load and rolls back data and metadata.
 The CLI exits with an error. A newly initialized schema may remain empty.
 Valid reference-only reactants without polynomial intervals are skipped.
-The build command does not populate the separate legacy uncertainty table.
+The build command leaves Shomate ranges and historical summaries to the
+separate population step.
 
 Using the Calculator
 ====================
 
-Simply instantiate with no arguments — the bundled database is used automatically:
+The Python calculator selects the bundled database when called without a path.
 
 .. code-block:: python
 
    from pyglenn import ThermochemicalCalculator
 
    with ThermochemicalCalculator() as calc:
-       # Find methane — exact_match=True avoids confusion with
-       # species like CH3CHCH4 or C2H4 that contain 'CH4'
        species = calc.get_available_species('CH4', exact_match=True)
        result = calc.calculate_properties(species[0].id, 500.0)
        print(f"Cp  = {result.cp:.3f} J/(mol·K)")
        print(f"H°  = {result.h_relative:.3f} J/mol")
        print(f"S°  = {result.s:.3f} J/(mol·K)")
 
-You can also specify a custom database file:
+Pass a path to an existing database as the first argument to
+``ThermochemicalCalculator`` to use a custom catalog.
 
-.. code-block:: python
+Enthalpy conventions
+====================
 
-   with ThermochemicalCalculator('custom.db') as calc:
-       ...
-
-Enthalpy Semantics
-==================
-
-``calculate_properties`` returns ``h_relative`` as the **absolute** enthalpy
-$H^\circ(T)$ following the NASA-9 convention, in which
-$H^\circ(298.15\,\mathrm{K})$ equals the standard enthalpy of formation
-$\Delta H_f^\circ(298.15)$. The sensible enthalpy relative to 298.15 K is
-therefore:
+The historical field ``h_relative`` holds :math:`H^\circ(T)` in J/mol.
+For records covering 298.15 K, the NASA-9 reference convention gives
+:math:`H^\circ(298.15\,\mathrm{K})=\Delta H_f^\circ(298.15\,\mathrm{K})`
+within fit precision. For sensible heating within one phase, subtract
+the value at the reference temperature. Both endpoints must lie in
+the species domain.
 
 .. code-block:: python
 
@@ -97,6 +99,8 @@ Analytical Derivatives
 ======================
 
 .. code-block:: python
+
+   from pyglenn import ThermochemicalCalculator
 
    with ThermochemicalCalculator() as calc:
        sid = calc.get_available_species('O2', exact_match=True)[0].id
@@ -132,7 +136,7 @@ its range returns ``unavailable``. The species domain still applies.
 
 For UQ-1 the nominal values are means. Centered coefficient errors
 propagate exactly at fixed T through the linear NASA-9 equations.
-The covariance is J Sigma J transpose. Order is a1 through a7, b1, b2.
+The output covariance is :math:`J\Sigma J^\mathsf{T}`. Order is a1 through a7, b1, b2.
 The unit strings are ``K^2, K, 1, K^-1, K^-2, K^-3, K^-4, K, 1``.
 Each covariance entry has the product of its parameter units.
 The bundled database has no documented matrices. A supplied model
@@ -170,6 +174,8 @@ Filtering by Physical State
 
 .. code-block:: python
 
+   from pyglenn import ThermochemicalCalculator
+
    with ThermochemicalCalculator() as calc:
        solids = calc.get_available_species(phase_detail='solid')
        liquids = calc.get_available_species(phase_detail='liquid')
@@ -177,7 +183,7 @@ Filtering by Physical State
 Mixtures
 ========
 
-For a mixture with a **known** composition (air, combustion products, reference
+For a mixture with a known composition (air, combustion products, reference
 mixtures), compose per-species properties with :class:`~pyglenn.Mixture`:
 
 .. code-block:: python
@@ -189,7 +195,7 @@ mixtures), compose per-species properties with :class:`~pyglenn.Mixture`:
        o2 = calc.get_available_species('O2', exact_match=True)[0]
 
        air = Mixture(((n2.id, 0.79), (o2.id, 0.21)))  # mole fractions
-       air.validate()                                  # raises CompositionError
+       air.validate()                                  # raises CompositionError for invalid input
 
        mix = calc.mixture_properties(air, 1000.0)      # MixedProperties
 
@@ -198,8 +204,7 @@ mixtures), compose per-species properties with :class:`~pyglenn.Mixture`:
 
 ``mixture_properties`` returns :class:`~pyglenn.MixedProperties` with both
 molar and mass values. The mean molar mass is the mole-fraction-weighted
-**arithmetic** mean ``M = Σ xᵢ Mᵢ``. No chemical equilibrium is solved — the
-composition is an input. Out-of-range components raise
+arithmetic mean ``M = Σ xᵢ Mᵢ``. The user supplies the composition. Out-of-range components raise
 :class:`~pyglenn.TemperatureOutOfRangeError` with ``strict=True`` (default)
 or are skipped and renormalized (with a warning) when ``strict=False``.
 
@@ -281,53 +286,33 @@ fit without an entropy reference sets b2 to zero in each interval.
 Error Handling
 ==============
 
-The calculator raises specific exceptions for common errors:
+A missing species identifier raises :class:`~pyglenn.SpeciesNotFoundError`.
+The calculator raises :class:`~pyglenn.TemperatureOutOfRangeError` outside
+the domain of a single-species calculation and
+:class:`~pyglenn.CompositionError` for invalid mixtures. These errors and
+:class:`~pyglenn.DatabaseNotConnectedError` share the base class
+:class:`~pyglenn.ThermoCalcError`. Invalid pressure, model parameters
+and failed refit limits can raise ``ValueError``.
 
-- :class:`~pyglenn.CompositionError` — invalid mixture composition (mole fractions)
-- :class:`~pyglenn.DatabaseNotConnectedError` — database not connected
-- :class:`~pyglenn.SpeciesNotFoundError` — species not found in database
-- :class:`~pyglenn.TemperatureOutOfRangeError` — temperature outside valid range
-- :class:`~pyglenn.ThermoCalcError` — base exception for all calculator errors
+Migrating older code
+====================
 
-Migration from dictionaries (v0.1.x)
-====================================
-
-As of **v0.2.0**, public methods return typed dataclasses instead of plain
-dictionaries. Convert old code by replacing ``result['key']`` with
-``result.key``:
-
-.. code-block:: python
-
-   # v0.1.x (dict)
-   props = calc.calculate_properties(species_id, 500.0)
-   cp = props['cp']
-   name = props['species_name']
-
-   # v0.2.0 (dataclass)
-   props = calc.calculate_properties(species_id, 500.0)
-   cp = props.cp
-   name = props.species_name
-
-To recover the previous dictionary shape (for JSON or legacy consumers),
-use :func:`dataclasses.asdict` or the ``to_dict()`` method:
+Since 0.2.0, read thermochemical properties as attributes. For example,
+replace ``props['cp']`` with ``props.cp``. Use ``asdict`` when a consumer
+expects a dictionary.
 
 .. code-block:: python
 
    from dataclasses import asdict
+   from pyglenn import ThermochemicalCalculator
 
-   payload = asdict(calc.calculate_properties(species_id, 500.0))
+   with ThermochemicalCalculator() as calc:
+       sid = calc.get_available_species('CO2', exact_match=True)[0].id
+       props = calc.calculate_properties(sid, 500.0)
+       print(props.cp, asdict(props)['cp'])
 
-The typed models are :class:`~pyglenn.ThermoProperties`,
-:class:`~pyglenn.SpeciesInfo`, :class:`~pyglenn.SpeciesData`,
-:class:`~pyglenn.IntervalData`, :class:`~pyglenn.NASACoefficients`,
-:class:`~pyglenn.Mixture`, :class:`~pyglenn.MixedProperties` and
-:class:`~pyglenn.DatabaseStats`.
-
-Removed in 0.4.0
-================
-
-:meth:`pyglenn.ThermochemicalCalculator.get_properties_range` was removed in
-0.4.0. Use :meth:`~pyglenn.ThermochemicalCalculator.calculate_properties_range`
-instead — it returns an ordered list of ``ThermoProperties`` rather than a
-temperature-keyed dictionary, and accepts ``strict=True`` to raise on
-out-of-range temperatures.
+Version 0.4.0 removed ``get_properties_range``. Use
+``calculate_properties_range`` for an ordered list of results.
+Pass ``strict=True`` to raise on out-of-range temperatures.
+The legacy uncertainty call described above still returns a dictionary
+or None during 0.6.x.

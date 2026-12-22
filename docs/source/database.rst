@@ -74,27 +74,19 @@ These match the implementation in :mod:`pyglenn.database`
 Querying the Database
 =====================
 
-You can query the database directly using :class:`~pyglenn.ThermoDBQuery`:
+Access the active database through the calculator. The context manager
+closes the connection after the query.
 
 .. code-block:: python
 
-   from pyglenn import ThermoDBQuery
+   from pyglenn import ThermochemicalCalculator
 
-   query = ThermoDBQuery('thermo.db')
-   query.connect()
-
-   # Search species by name
-   species = query.find_species('CH4', exact_match=True)
-   print(species[0].name, species[0].phase)
-
-   # Get complete data (metadata + all intervals + coefficients)
-   data = query.get_species_data(species[0].id)
-   for interval in data.intervals:
-       print(f"  {interval.temp_min}–{interval.temp_max} K")
-       coeffs = interval.coefficients
-       print(f"  a1={coeffs.a1}, …, a7={coeffs.a7}")
-
-   query.close()
+   with ThermochemicalCalculator() as calc:
+       query = calc.db
+       species = query.find_species('CH4', exact_match=True)[0]
+       data = query.get_species_data(species.id)
+       for interval in data.intervals:
+           print(interval.temp_min, interval.temp_max, interval.coefficients.a1)
 
 Gas Constants
 =============
