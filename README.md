@@ -1,20 +1,20 @@
-# pyglenn — Thermochemical Properties Calculator
+# pyglenn thermochemical property calculator
 
 [![CI](https://github.com/ProfLeao/pyglenn/actions/workflows/ci.yml/badge.svg)](https://github.com/ProfLeao/pyglenn/actions/workflows/ci.yml)
 [![Docs](https://github.com/ProfLeao/pyglenn/actions/workflows/docs.yml/badge.svg)](https://profleao.github.io/pyglenn)
 [![PyPI](https://img.shields.io/pypi/v/pyglenn.svg)](https://pypi.org/project/pyglenn/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](https://opensource.org/licenses/MIT)
 
-Computes **Cp(T)**, **H°(T)**, **S°(T)** from NASA polynomial coefficients stored in a SQLite database, converted from FORTRAN `thermo.inp` files.
+pyglenn evaluates Cp(T), H°(T) and S°(T) from NASA-9 polynomials. The SQLite catalog ships with the package and can be rebuilt from a fixed-width `thermo.inp` file.
 
-**Author:** Dr. Reginaldo G. Leão Jr. — [prof.reginaldo.leao@gmail.com](mailto:prof.reginaldo.leao@gmail.com)
+Author: Dr. Reginaldo G. Leão Jr., [prof.reginaldo.leao@gmail.com](mailto:prof.reginaldo.leao@gmail.com)
 
-📖 **Documentation:** [profleao.github.io/pyglenn](https://profleao.github.io/pyglenn)
+📖 Documentation: [profleao.github.io/pyglenn](https://profleao.github.io/pyglenn)
 
 ## Features
 
 - Parse NASA-format `thermo.inp` (FORTRAN Appendix C) → SQLite3 database
-- Query species by name, phase, molecular weight
+- Look up species by name and inspect phase and molecular weight
 - Filter condensed species by solid vs liquid (`phase_detail`)
 - Calculate Cp(T), H°(T), S°(T) at any valid temperature
 - Sensible enthalpy, analytical dCp/dT and Cp/Cv (γ)
@@ -64,18 +64,18 @@ conda install conda-forge::pyglenn
 
 ## Quick Start
 
-The database is **bundled with the package** — no manual build step needed.
+The Python calculator reads the database shipped with the package.
 
 ### Python API
 
 ```python
 from pyglenn import ThermochemicalCalculator
 
-# No need to specify a DB file — uses the bundled thermo.db
+# Open the bundled database
 calc = ThermochemicalCalculator()
 calc.connect()
 
-# Find O2 (exact match — returns only O2, not Be3N2 or Al2O2)
+# Find O2 (exact match)
 species = calc.get_available_species('O2', exact_match=True)
 o2 = species[0]
 
@@ -88,7 +88,7 @@ print(f"S° = {props.s:.3f} J/(mol·K)")
 calc.close()
 ```
 
-Or use the **context manager** for automatic cleanup:
+Or use the context manager for automatic cleanup:
 
 ```python
 from pyglenn import ThermochemicalCalculator
@@ -201,4 +201,4 @@ development setup, checks, and release process.
 
 ## License
 
-MIT — see [LICENSE](LICENSE) file.
+MIT license. See [LICENSE](LICENSE).

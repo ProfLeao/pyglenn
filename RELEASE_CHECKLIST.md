@@ -1,8 +1,7 @@
 # Checklist de atualização do pyglenn
 
-Guia de referência para preparar uma nova versão. Cada tipo de mudança tem
-ações e verificações obrigatórias. Tudo é feito no branch `main` e
-consolidado na release pela tag.
+Preparar a candidata em `release/vX.Y.Z`. A revisão precede o merge em
+`main`. A criação de tag e a publicação são etapas separadas.
 
 ## Tipos de mudança
 
@@ -36,10 +35,19 @@ consolidado na release pela tag.
 .venv\Scripts\python.exe scripts\populate_uncertainty.py
 ```
 
-Gates esperados: 2 035 espécies, 3 795 intervalos, 3 795 conjuntos de
-coeficientes e 2 035 linhas de incerteza (18 `nist-janaf`, 2 017
-`extrapolated`). O primeiro passo recria as tabelas base e remove
-`species_uncertainty`; o segundo a restaura.
+Conferir 2.035 espécies, 3.795 intervalos e 3.795 conjuntos de coeficientes.
+O segundo passo restaura 40 faixas Shomate e 2.035 resumos históricos
+(18 `nist-janaf` e 2.017 `extrapolated`). Esses resumos não fornecem
+covariâncias.
+
+Com Cantera e mpmath disponíveis, executar as verificações a partir da
+raiz e repetir na instalação isolada do wheel.
+
+```bash
+python docs/audit/audit_code.py --release
+python docs/audit/audit_code.py --gibbs
+python docs/audit/audit_code.py --refit
+```
 
 ## Verificação adicional da candidata 0.6.0
 
@@ -56,11 +64,9 @@ coeficientes e 2 035 linhas de incerteza (18 `nist-janaf`, 2 017
   domínio em `docs/source/validation.rst`. Distinguir comparação de arquivos
   CEA de execução do avaliador. Conferir referências, junções, discrepâncias
   por temperatura, tolerâncias calibradas e UQ-1 contra Monte Carlo.
-- [x] Usar o título aprovado “pyglenn: A Python library for thermochemical
-  property evaluation and NASA-9 polynomial fitting” no manuscrito JOSS.
-  Vincular afirmações à distribuição testada. Preservar a separação entre
-  os dois artigos. A preparação da candidata termina antes da criação de
-  tag, publicação ou submissão.
+- [ ] Antes do merge, confirmar que o manuscrito JOSS e seu gerador de
+  figuras estão restritos ao branch `paper_JOSS`. A revisão dos artigos
+  segue em tarefa independente. A candidata não autoriza submissão.
 
 A candidata foi preparada em `release/v0.6.0`. A comparação com a base
 anterior excluiu os horários de criação e atualização. Somente o campo
@@ -71,14 +77,15 @@ Conferir a matriz Python completa na CI antes da publicação.
 
 ## Procedimento de release
 
-1. Confirmar o branch com `git branch`; deve ser `main`.
+1. Confirmar o branch da candidata com `git branch --show-current`.
 2. Bump de versão em `src/pyglenn/__init__.py`, `conda.recipe/meta.yaml` e no
    badge do `docs/cheat_sheet/cheat_sheet.md`.
 3. Atualizar `CHANGELOG.md` na ordem Added, Changed, Deprecated, Removed,
    Fixed, Security.
 4. Marcar itens concluídos em `docs/FUTURE_IMPROVEMENTS.md`, quando houver.
 5. Rodar o pipeline completo (e o rebuild do banco, se aplicável).
-6. Commitar e criar a tag anotada: `git tag -a vX.Y.Z -m "..."`.
+6. Após a revisão, integrar em `main`, repetir os testes e, com aprovação,
+   criar a tag anotada no commit verificado com `git tag -a vX.Y.Z -m "..."`.
 7. Fazer push do branch e da tag.
 8. Criar o GitHub Release para a tag. O release dispara o publish no PyPI.
 
@@ -90,7 +97,7 @@ Conferir a matriz Python completa na CI antes da publicação.
   `docs/source/examples/` (geradas no build).
 - Textos seguem a skill `avoid-ai-writing`: sem travessões, sem negrito
   inline e sem caixas ASCII em prosa.
-- O PDF do paper é gerado com `pandoc` e `xelatex` a partir de `paper.md`.
+- O PDF do paper é gerado com `pandoc` e `xelatex` a partir do manuscrito correspondente.
 - Atualize o paper do Zenodo (e o PDF) apenas quando a versão trouxer
   mudanças estruturais ou científicas relevantes: nova API, novo dataset ou
   novo método. Correções pontuais e ajustes de documentação não exigem nova

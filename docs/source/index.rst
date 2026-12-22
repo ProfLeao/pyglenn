@@ -1,8 +1,8 @@
 ==============================================
-pyglenn — Thermochemical Properties Calculator
+pyglenn thermochemical property calculator
 ==============================================
 
-**pyglenn** computes :math:`C_p(T)`, :math:`H^\circ(T)`, and :math:`S^\circ(T)`
+pyglenn computes :math:`C_p(T)`, :math:`H^\circ(T)`, and :math:`S^\circ(T)`
 from NASA polynomial coefficients stored in a SQLite database, converted from
 FORTRAN ``thermo.inp`` files.
 
@@ -37,7 +37,7 @@ Or via conda:
 Basic Usage
 ===========
 
-The database is **bundled** — no manual setup required:
+The following example uses the bundled database.
 
 .. code-block:: python
 
@@ -55,7 +55,7 @@ Features
 ========
 
 - Compute :math:`C_p(T)`, :math:`H^\circ(T)`, :math:`S^\circ(T)` for any species
-- SQLite database bundled with **2,035 species, 3,795 temperature intervals** — no setup needed
+- SQLite database bundled with 2,035 species, 3,795 temperature intervals
 - Mixture properties (molar and mass basis) for a fixed composition
 - Temperature-specific Shomate differences for 18 species and fixed-temperature covariance propagation
 - Phase filtering (gas, liquid, solid) via ``phase_detail``
@@ -90,7 +90,7 @@ If you use pyglenn in your research, please cite it as:
 
 ----
 
-:Author: **Dr. Reginaldo G. Leão Jr.** — `prof.reginaldo.leao@gmail.com <mailto:prof.reginaldo.leao@gmail.com>`_
+:Author: Dr. Reginaldo G. Leão Jr., `prof.reginaldo.leao@gmail.com <mailto:prof.reginaldo.leao@gmail.com>`_
 :GitHub: `github.com/ProfLeao/pyglenn <https://github.com/ProfLeao/pyglenn>`_
 :Documentation: `profleao.github.io/pyglenn <https://profleao.github.io/pyglenn>`_
 

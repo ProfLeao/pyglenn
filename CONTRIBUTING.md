@@ -72,9 +72,9 @@ python -m build --no-isolation
 ```
 
 `pytest` reads its configuration from `pyproject.toml`, which adds `src` to
-`sys.path`, so the tests run even without an editable install. The full suite
-has 116 tests. The build check needs the `build` package; install it with
-`pip install build` if it is missing.
+`sys.path`, so the tests run even without an editable install.
+Run `python -m pytest --collect-only -q` to check the current test
+count. Install the build frontend with `python -m pip install build`.
 
 ### pre-commit
 
@@ -145,14 +145,10 @@ suite.
 ## Releasing
 
 `RELEASE_CHECKLIST.md` lists the actions and checks for each type of change.
-A release is prepared directly on `main`. In order:
-
-1. `src/pyglenn/__init__.py` and `conda.recipe/meta.yaml`: the version.
-2. `CHANGELOG.md`: a new section following Keep a Changelog.
-3. `docs/FUTURE_IMPROVEMENTS.md`: mark the completed items.
-4. The bundled database: run the two rebuild steps above when the schema or
-   the dataset changed.
-5. The full checks above, then `git tag vX.Y.Z`.
+Prepare and test the candidate on `release/vX.Y.Z`. Review the changes
+before merging into `main`. Repeat the release checks on the merged
+revision and create the annotated tag there after approval. Keep manuscript
+development on its separate branch.
 
 Publishing to PyPI happens when a GitHub Release is published for that tag.
 The workflow in `.github/workflows/publish-pypi.yml` builds the package and

@@ -1,61 +1,49 @@
-# Compatibility Contract — pyglenn 0.2.0
+# Compatibility contract for pyglenn 0.6.x
 
-**Date:** 2026-08-22
-**Basis:** Glenn.jl v0.4.0 → pyglenn audit (`PYGLENN_PARITY_PLAN.md` / `PLANO_PARIDADE_PYGLENN.md`)
+The 0.2.0 parity review with Glenn.jl defined decisions D1 through D5
+on 2026-08-22. This document records their current scope and the 0.6.x
+extensions. The [migration guide](source/usage.rst) explains older calls.
 
-This document records the **Stage 0** decisions (compatibility contract). It is
-authoritative over the subsequent stages: any implementation that contradicts a
-decision here must be treated as a bug.
+## D1. Typed results
 
----
+Use `calculate_properties_range` for temperature sweeps.
+Version 0.4.0 removed `get_properties_range`. The following methods
+return typed data. Consult the API for optional returns and errors.
 
-## D1. Typed API — BREAKING (G1)
-
-Public methods now return **dataclasses** (`src/pyglenn/models.py`) instead of
-`dict`. There will be no compatibility layer that keeps `dict` as the default
-return type.
-
-| Current method | New return type |
+| Method | Result |
 |---|---|
 | `ThermochemicalCalculator.calculate_properties` | `ThermoProperties` |
-| `ThermochemicalCalculator.calculate_properties_range` (new) | `list[ThermoProperties]` |
-| `ThermochemicalCalculator.get_properties_range` | `dict[float, ThermoProperties]` |
+| `ThermochemicalCalculator.calculate_properties_range` | `list[ThermoProperties]` |
 | `ThermochemicalCalculator.get_available_species` | `list[SpeciesInfo]` |
 | `ThermoDBQuery.find_species` | `list[SpeciesInfo]` |
 | `ThermoDBQuery.get_species_data` | `SpeciesData` (species + `list[IntervalData]`) |
-| `ThermoDBQuery.get_species_info` (new) | `SpeciesInfo | None` |
-| `ThermoDBQuery.get_species_for_temperature` | `IntervalData | None` |
+| `ThermoDBQuery.get_species_info` | `SpeciesInfo or None` |
+| `ThermoDBQuery.get_species_for_temperature` | `IntervalData or None` |
 | `ThermoDBQuery.list_species_page` | `tuple[list[SpeciesInfo], int]` |
-| `ThermoDBQuery.list_all_species` (new) | `list[SpeciesInfo]` |
+| `ThermoDBQuery.list_all_species` | `list[SpeciesInfo]` |
 | `ThermoDBQuery.get_statistics` | `DatabaseStats` |
 
 - Frozen dataclasses with precise optional types for nullable fields (`formula`,
   `molecular_weight`, `heat_of_formation_298K`, `h_298_to_0`).
 - Nullable fields remain `None`; they never silently become `0.0`.
 - `dataclasses.asdict()` is the documented mechanism for JSON/serialization.
-- Coefficient **inputs** (e.g. `calculate_cp/h/s`) keep accepting either
-  `dict` **or** `NASACoefficients` — only the **return** type changes.
+- Coefficient evaluators accept mappings and `NASACoefficients`.
 
-## D2. Compatibility policy for dict results
+## D2. Migration from dictionaries
 
-- `dict` results are **removed** from public methods; there is no dual-return
-  deprecation period.
-- Consumers migrate via `CHANGELOG` + a migration guide in the documentation
-  (before/after examples with `dict` and with dataclass).
-- `dict` continues to exist only as an accepted **input** format (coefficients).
+D1 applies to the methods in the table. Access result fields by attribute.
+The legacy call to `uncertainty` without `model` retains its dictionary
+or None return during 0.6.x. Database diagnostics and historical summary
+queries have their own return contracts.
 
-## D3. Metadata migration — AUTOMATIC on connect (G2/G6)
+## D3. Metadata migration
 
-- `ThermoDBQuery.connect()` detects a legacy database (without the `metadata`
-  table) and applies the migration **automatically**, writing the canonical keys.
-- Write scope: **only** the additive `metadata` table. It never changes
-  `species`, `temperature_intervals`, or `coefficients`.
-- The fallback to `R_UNIVERSAL` now happens **only** when the `gas_constant_ref`
-  value is missing, invalid, or implausible — no longer because the table is
-  absent.
-- `migrate_metadata()` remains public and idempotent (automation calls it).
-- **Impact on existing tests:** `test_reference_gas_constant_legacy_fallback_and_migration`
-  must be updated (the legacy fallback for a missing table no longer exists).
+`ThermoDBQuery.connect()` normally adds the metadata table to writable
+legacy databases. This operation preserves the species, intervals and
+coefficients. Use `auto_migrate=False` to opt out. If the metadata table
+is unavailable or the stored constant is unusable, the query falls back
+to `R_UNIVERSAL`. The explicit `migrate_metadata()` remains idempotent.
+Adding phase tables requires a separate migration.
 
 ## D4. Cross-language numerical tolerances
 
@@ -72,16 +60,15 @@ return type.
 
 ## D5. Canonical value of the reference constant
 
-- The `gas_constant_ref` key must be written with the literal string **`'8.314510'`**
+- The `gas_constant_ref` key must be written with the literal string `'8.314510'`
   (not `str(R_GLENN)`, which would produce `'8.31451'`).
 - `gas_constant_ref_source = 'NASA Glenn/CEA thermo.inp (CODATA 1986)'`.
 - `R_GLENN = 8.314510` (float) remains the numeric value used in calculations;
-  this decision concerns only the **persisted textual representation**.
+  this decision concerns only the persisted textual representation.
 
-## 0.6.x target contract
+## 0.6.x extensions
 
-These are approved requirements for the candidate release. They supplement
-D1–D5 and do not describe availability in 0.5.3. See the
+These requirements supplement D1–D5. See the
 [implementation sequence](FUTURE_IMPROVEMENTS.md) for verification steps.
 
 ### Public API and migration
@@ -146,7 +133,7 @@ D1–D5 and do not describe availability in 0.5.3. See the
 
 ## Versioning
 
-- Pre-1.0: a return-type change is **breaking** → minor bump: `0.1.13 → 0.2.0`.
+- Pre-1.0: a return-type change is breaking → minor bump: `0.1.13 → 0.2.0`.
 - `pyproject.toml` (dynamic via `__init__.__version__`), `conda.recipe/meta.yaml`,
   and generated distributions are bumped together.
 
@@ -154,7 +141,7 @@ D1–D5 and do not describe availability in 0.5.3. See the
 
 1. Public methods return the dataclasses listed in D1.
 2. `dataclasses.asdict()` reconstructs the old equivalent `dict` (same keys).
-3. `connect()` automatically migrates a legacy database without touching
+3. Default connection migrates writable legacy metadata without touching
    thermochemical data.
 4. D4 tolerances are applied in cross-language tests.
 5. `gas_constant_ref` is persisted as `'8.314510'`.

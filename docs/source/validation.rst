@@ -79,11 +79,10 @@ replicates of 25000 draws (seed 20261222) gave standard deviations within
 0.49 percent of analytical values. Mean errors were below 0.007 propagated
 standard deviations. This checks the algorithm only.
 
-Earlier seven-gas methodology
+Seven-gas comparison method
 =============================
 
-The NIST reference uses the Shomate
-equation:
+The NIST reference uses the Shomate equation.
 
 .. math::
 
@@ -335,4 +334,4 @@ References
   4th ed.  Journal of Physical and Chemical Reference Data,
   Monograph 9.
 * `NIST Chemistry WebBook, SRD 69 <https://webbook.nist.gov/chemistry/>`_
-  — Shomate coefficients.
+  (Shomate coefficients).

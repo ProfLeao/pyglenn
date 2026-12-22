@@ -1,10 +1,10 @@
 # pyglenn usage examples
 
 This folder contains Jupyter *notebooks* demonstrating how to use the
-**pyglenn** library for thermochemical property calculations
+pyglenn library for thermochemical property calculations
 ($C_p(T)$, $H^\circ(T)$, $S^\circ(T)$) from NASA polynomial coefficients.
 
-The notebooks are the **source of truth** for the examples: they run both
+The notebooks are the source of truth for the examples: they run both
 standalone and are rendered in the
 [Sphinx documentation](https://profleao.github.io/pyglenn) during the build.
 
@@ -28,7 +28,7 @@ jupyter lab examples/
 ```
 
 Since `pyglenn` uses a *src-layout*, `pip install -e .` is what makes
-`import pyglenn` available inside the notebooks — no need to touch
+`import pyglenn` available inside the notebooks without editing
 `sys.path`.
 
 ## Notebooks
