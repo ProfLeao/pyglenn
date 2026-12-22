@@ -24,12 +24,34 @@ __all__ = ['fit_nasa7', 'fit_nasa7_multi', 'fit_nasa9', 'fit_nasa9_multi']
 _MIN_POINTS = 7
 
 
+def _references(
+    mode: str | None, h_ref: float | None, s_ref: float | None
+) -> tuple[float, float | None]:
+    if mode is None:
+        warnings.warn(
+            "Omitting mode is deprecated. Specify mode='relative' or 'absolute'.",
+            DeprecationWarning,
+            stacklevel=3,
+        )
+        return (0.0 if h_ref is None else h_ref), s_ref
+    if mode == 'relative':
+        if h_ref not in (None, 0.0) or s_ref not in (None, 0.0):
+            raise ValueError('relative mode requires zero H and S at t_ref')
+        return 0.0, 0.0
+    if mode != 'absolute':
+        raise ValueError("mode must be 'relative' or 'absolute'")
+    if h_ref is None or s_ref is None:
+        raise ValueError('absolute mode requires explicit h_ref and s_ref')
+    return h_ref, s_ref
+
+
 def fit_nasa9(
     temperatures: Sequence[float],
     cp_values: Sequence[float],
     *,
     t_ref: float = 298.15,
-    h_ref: float = 0.0,
+    mode: str | None = None,
+    h_ref: float | None = None,
     s_ref: float | None = None,
     weights: Sequence[float] | None = None,
     r_ref: float = R_GLENN,
@@ -43,14 +65,16 @@ def fit_nasa9(
 
     The enthalpy integration constant ``b1`` is **not** fitted: it is derived
     so that the NASA-9 convention ``H°(t_ref) = h_ref`` holds exactly. The
-    entropy constant ``b2`` is derived from ``s_ref`` when provided, and set
-    to ``0.0`` otherwise.
+    entropy constant anchors S at the same temperature. Only the legacy
+    path without an entropy anchor sets b2 to zero.
 
     Args:
         temperatures: Temperatures in Kelvin (must be strictly positive).
         cp_values: Heat capacity at each temperature, in J/(mol·K).
         t_ref: Reference temperature in Kelvin for the enthalpy anchor
             (default 298.15).
+        mode: 'relative' anchors both properties at zero. 'absolute' requires
+            both references. Omitting mode preserves the deprecated legacy fit.
         h_ref: Enthalpy H° at ``t_ref`` in J/mol (default 0.0). The returned
             ``b1`` guarantees H°(t_ref) == h_ref.
         s_ref: Optional entropy S° at ``t_ref`` in J/(mol·K). When given, the
@@ -105,6 +129,7 @@ def fit_nasa9(
         raise ValueError('cp_values must be finite')
 
     t_ref = float(t_ref)
+    h_ref, s_ref = _references(mode, h_ref, s_ref)
     h_ref = float(h_ref)
     r_ref = float(r_ref)
     if not np.isfinite(t_ref) or t_ref <= 0.0:
@@ -250,7 +275,8 @@ def fit_nasa9_multi(
     breakpoints: Sequence[float],
     *,
     t_ref: float = 298.15,
-    h_ref: float = 0.0,
+    mode: str | None = None,
+    h_ref: float | None = None,
     s_ref: float | None = None,
     weights: Sequence[float] | None = None,
     r_ref: float = R_GLENN,
@@ -262,8 +288,8 @@ def fit_nasa9_multi(
     every internal breakpoint (a linear equality constraint in the
     least-squares problem). The enthalpy constant ``b1`` is anchored in the
     interval containing ``t_ref`` and propagated so that H° is continuous
-    across breakpoints; ``b2`` is anchored from ``s_ref`` when provided and
-    propagated so that S° is continuous, otherwise set to ``0.0`` everywhere.
+    across breakpoints. Explicit modes also propagate entropy in both
+    directions. Legacy fits without an entropy anchor keep b2 at zero.
 
     Args:
         temperatures: Temperatures in Kelvin (strictly positive).
@@ -272,6 +298,8 @@ def fit_nasa9_multi(
             inside the data range. A point with ``T <= breakpoint`` belongs to
             the lower interval (matching pyglenn's interval convention).
         t_ref: Reference temperature for the enthalpy anchor (default 298.15).
+        mode: 'relative' anchors both properties at zero. 'absolute' requires
+            both references. Omitting mode preserves the deprecated legacy fit.
         h_ref: Enthalpy H° at ``t_ref`` in J/mol (default 0.0). The interval
             containing ``t_ref`` gets the ``b1`` that makes H°(t_ref) == h_ref.
         s_ref: Optional entropy S° at ``t_ref`` in J/(mol·K).
@@ -313,6 +341,7 @@ def fit_nasa9_multi(
         raise ValueError('cp_values must be finite')
 
     t_ref = float(t_ref)
+    h_ref, s_ref = _references(mode, h_ref, s_ref)
     h_ref = float(h_ref)
     r_ref = float(r_ref)
     if not np.isfinite(t_ref) or t_ref <= 0.0:

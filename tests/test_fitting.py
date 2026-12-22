@@ -244,3 +244,37 @@ def test_deprecated_fitting_aliases() -> None:
         assert fit_nasa7(t, cp) == fit_nasa9(t, cp)
     with pytest.warns(DeprecationWarning, match='Use fit_nasa9_multi instead'):
         assert fit_nasa7_multi(t, cp, [1000.0]) == fit_nasa9_multi(t, cp, [1000.0])
+
+
+@pytest.mark.parametrize('mode', ['relative', 'absolute'])
+def test_explicit_references_propagate_in_both_directions(mode: str) -> None:
+    t = np.linspace(300, 2700, 241)
+    cp = [_cp(TRUE, x) for x in t]
+    anchors = {} if mode == 'relative' else {'h_ref': 0.0, 's_ref': 170.0}
+    for fit in (
+        fit_nasa9(t, cp, t_ref=1500, mode=mode, **anchors),
+        fit_nasa9_multi(t, cp, [1000.0, 2000.0], t_ref=1500, mode=mode, **anchors)[1],
+    ):
+        assert _h(fit, 1500.0) == pytest.approx(0.0, abs=1e-7)
+        assert _s(fit, 1500.0) == pytest.approx(anchors.get('s_ref', 0.0), abs=1e-8)
+    fits = fit_nasa9_multi(t, cp, [1000.0, 2000.0], t_ref=1500, mode=mode, **anchors)
+    for i, x in enumerate((1000.0, 2000.0)):
+        for q in (_cp, _dcp_dt, _h, _s):
+            assert q(fits[i], x) == pytest.approx(
+                q(fits[i + 1], x), abs=1e-7, rel=1e-10
+            )
+
+
+def test_explicit_modes_reject_ambiguous_references() -> None:
+    t = np.linspace(200.0, 2000.0, 100)
+    cp = [_cp(TRUE, x) for x in t]
+    for fn, args in [(fit_nasa9, ()), (fit_nasa9_multi, ([1000.0],))]:
+        for anchors in ({}, {'h_ref': 0.0}, {'s_ref': 100.0}):
+            with pytest.raises(ValueError, match='explicit'):
+                fn(t, cp, *args, mode='absolute', **anchors)
+        with pytest.raises(ValueError, match='zero'):
+            fn(t, cp, *args, mode='relative', s_ref=5.0)
+        with pytest.raises(ValueError, match='mode'):
+            fn(t, cp, *args, mode='other')
+        with pytest.warns(DeprecationWarning, match='Omitting mode'):
+            fn(t, cp, *args)

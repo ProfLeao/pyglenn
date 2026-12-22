@@ -90,8 +90,8 @@ therefore:
 
        # h_total = h_formation + h_sensible
 
-The NASA-9 polynomials are continuous across interval boundaries, so the two
-temperatures may lie in different intervals.
+The two temperatures may lie in different intervals. A physical phase
+transition can introduce jumps in enthalpy and entropy.
 
 Analytical Derivatives
 ======================
@@ -167,44 +167,33 @@ composition is an input. Out-of-range components raise
 :class:`~pyglenn.TemperatureOutOfRangeError` with ``strict=True`` (default)
 or are skipped and renormalized (with a warning) when ``strict=False``.
 
-Fitting NASA-9 Coefficients
+Fitting NASA-9 coefficients
 ===========================
 
-:func:`~pyglenn.fit_nasa9` fits the seven heat-capacity coefficients
-(``a1..a7``) to tabulated Cp(T) data and derives the integration constants so
-that ``H°(t_ref) = h_ref`` holds exactly (NASA-9 convention, constant ``b1``):
+Fit a single phase using temperatures in K and molar heat capacities in
+J/(mol K). Both explicit modes propagate H and S across all fit intervals.
+The multi-interval solver scales each interval and constrains Cp and its
+first derivative at each internal breakpoint.
 
 .. code-block:: python
 
    import numpy as np
-   from pyglenn import fit_nasa9
+   from pyglenn import fit_nasa9, fit_nasa9_multi
 
-   T = np.linspace(200.0, 1000.0, 50)          # Kelvin
-   cp = ...                                    # J/(mol·K), measured or computed
-
-   coeffs = fit_nasa9(
-       T, cp, t_ref=298.15, h_ref=0.0, s_ref=None
-   )                                           # -> NASACoefficients
-
-``s_ref`` optionally anchors the entropy constant ``b2``; otherwise it is
-``0.0``. The fit is performed in a scaled variable to keep the design matrix
-well-conditioned.
-
-For several temperature intervals at once, use
-:func:`~pyglenn.fit_nasa9_multi`, which enforces continuity of ``Cp/R`` and
-its first derivative at each breakpoint and keeps ``H°`` continuous across
-intervals:
-
-.. code-block:: python
-
-   from pyglenn import fit_nasa9_multi
-
-   T = np.linspace(200.0, 6000.0, 300)         # Kelvin
-   cp = ...                                    # J/(mol·K)
-
+   T = np.linspace(200., 2000., 150)
+   cp = 28.0 + 0.002 * T
+   relative = fit_nasa9(T, cp, mode='relative', t_ref=298.15)
    low, high = fit_nasa9_multi(
-       T, cp, breakpoints=[1000.0], t_ref=298.15, h_ref=0.0
-   )                                           # one NASACoefficients per interval
+       T, cp, [1000.], mode='absolute', t_ref=298.15,
+       h_ref=0.0, s_ref=190.0,
+   )
+
+Relative mode sets both H and S to zero at the reference temperature.
+Absolute mode requires explicit, consistent H (J/mol) and S (J/(mol K))
+values. A supplied zero is valid. Omitting the mode or using the old
+``fit_nasa7`` and ``fit_nasa7_multi`` names emits a deprecation warning
+and preserves the historical behavior in 0.6.x. In particular, a legacy
+fit without an entropy reference sets b2 to zero in each interval.
 
 Error Handling
 ==============
