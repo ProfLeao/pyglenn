@@ -77,9 +77,9 @@ def fit_nasa9(
             (default 298.15).
         mode: 'relative' anchors both properties at zero. 'absolute' requires
             both references. Omitting mode preserves the deprecated legacy fit.
-        h_ref: Enthalpy H° at ``t_ref`` in J/mol (default 0.0). The returned
+        h_ref: Enthalpy H° at ``t_ref`` in J/mol (absolute mode). The returned
             ``b1`` guarantees H°(t_ref) == h_ref.
-        s_ref: Optional entropy S° at ``t_ref`` in J/(mol·K). When given, the
+        s_ref: Entropy (absolute mode) at ``t_ref`` in J/(mol·K). When given, the
             returned ``b2`` guarantees S°(t_ref) == s_ref.
         weights: Optional per-point weights (same length as ``temperatures``).
             Defaults to uniform weights.
@@ -302,9 +302,9 @@ def fit_nasa9_multi(
         t_ref: Reference temperature for the enthalpy anchor (default 298.15).
         mode: 'relative' anchors both properties at zero. 'absolute' requires
             both references. Omitting mode preserves the deprecated legacy fit.
-        h_ref: Enthalpy H° at ``t_ref`` in J/mol (default 0.0). The interval
+        h_ref: Enthalpy H° at ``t_ref`` in J/mol (absolute mode). The interval
             containing ``t_ref`` gets the ``b1`` that makes H°(t_ref) == h_ref.
-        s_ref: Optional entropy S° at ``t_ref`` in J/(mol·K).
+        s_ref: Entropy (absolute mode) at ``t_ref`` in J/(mol·K).
         weights: Optional per-point weights (same length as ``temperatures``).
         r_ref: Reference gas constant (default :data:`~pyglenn.R_GLENN`).
 

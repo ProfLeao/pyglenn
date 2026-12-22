@@ -17,7 +17,12 @@ import numpy as np
 
 @dataclass(frozen=True)
 class NASACoefficients:
-    """The nine NASA-9 polynomial coefficients (dimensionless)."""
+    """NASA-9 parameters for temperature in kelvin.
+
+    For a1 through a7 the units are K², K, 1, K⁻¹, K⁻², K⁻³ and K⁻⁴.
+    The enthalpy constant b1 has units of K. The entropy constant b2
+    is dimensionless. Cp/R, H/(RT) and S/R are dimensionless.
+    """
 
     a1: float
     a2: float

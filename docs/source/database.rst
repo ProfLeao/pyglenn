@@ -2,80 +2,49 @@
 Database
 ========
 
-The SQLite database stores NASA polynomial coefficients for each species
-in a **normalised** SQLite schema.
+The bundled SQLite database links each species to temperature intervals
+and each interval to a NASA-9 coefficient vector.
 
-Database Schema
+Database schema
 ===============
 
-The core schema links three tables:
+The ``species`` table stores the identifier, name, formula, comments,
+reference code and interval count. Molecular weight is in g/mol and
+formation enthalpy at 298.15 K in J/mol. The ``phase`` field distinguishes
+gases from condensed species. A nonzero phase code identifies a condensed
+record. The builder uses the liquid marker in the name to distinguish
+liquids from solids in ``phase_detail``. Filter by ``gas``, ``solid`` or
+``liquid`` when calling ``get_available_species``.
 
-**species** — chemical species metadata
+Each row in ``temperature_intervals`` identifies a species and interval
+number, its temperature limits in K and the source enthalpy increment
+``h_298_to_0`` in J/mol. The ``interval_id`` in ``coefficients`` points
+to this row. With T in kelvin, the units of a1 through a7 are K², K, 1,
+K⁻¹, K⁻², K⁻³ and K⁻⁴. The constants b1 and b2 have units K and 1.
 
-- ``id`` — primary key (auto-increment)
-- ``name`` — species name (e.g., ``'CH4'``, ``'CO2'``)
-- ``formula`` — chemical formula
-- ``phase`` — ``'gas'`` or ``'condensed'``
-- ``phase_detail`` — ``'gas'``, ``'liquid'``, or ``'solid'``
-- ``molecular_weight`` — in g/mol
-- ``heat_of_formation_298K`` — ΔH°f at 298.15 K in J/mol
-- ``num_intervals`` — number of temperature intervals
-- ``comments`` — free-text notes
+The ``file_metadata`` table describes the input file. The ``metadata``
+table records the dataset gas constant and its origin. New NASA Glenn
+builds store ``gas_constant_ref`` as 8.314510 J/(mol K). Connecting to
+a writable legacy database normally adds missing metadata. Use
+``query.connect(auto_migrate=False)`` for inspection without migration.
 
-**temperature_intervals** — one row per temperature range per species
+Reference coverage and historical comparisons
+=============================================
 
-- ``id`` — primary key
-- ``species_id`` — foreign key → ``species.id``
-- ``interval_number`` — 1, 2, 3, …
-- ``temp_min`` — minimum valid temperature [K]
-- ``temp_max`` — maximum valid temperature [K]
-- ``h_298_to_0`` — H°(298.15) − H°(0) in J/mol
+The ``shomate_v1`` table supplies the ranges used by ``discrepancy``.
+The separate ``species_uncertainty`` table retains historical comparison
+statistics. For 18 sampled species, ``nist-janaf`` denotes comparisons on
+16 temperatures each. The bias columns are signed means. The columns
+ending in ``2sigma`` store twice the root mean square difference. Cp and
+enthalpy differences are relative percentages. Entropy uses J/(mol K).
 
-**coefficients** — NASA-9 polynomial coefficients (one row per interval)
+For the other 2017 species, ``extrapolated`` indicates a pooled phase
+summary with zero reference points and placeholder bias. These values
+do not define a probability law. See the
+:download:`sampling method <audit/error_budget_summary.txt>`.
 
-- ``id`` — primary key
-- ``interval_id`` — foreign key → ``temperature_intervals.id``
-- ``a1`` … ``a7`` — polynomial coefficients
-- ``b1``, ``b2`` — integration constants
-
-**metadata** — additive dataset metadata
-
-- ``key`` — metadata key
-- ``value`` — metadata value
-
-Newly built NASA Glenn/CEA databases store ``gas_constant_ref = 8.314510`` and
-its provenance in this table. Legacy databases without this table remain
-readable and use the universal fallback constant.
-
-**file_metadata** — global ``thermo.inp`` metadata
-
-- ``key`` — metadata key
-- ``value`` — metadata value (global temperature bounds, file date)
-
-**species_uncertainty** — per-species error budget
-
-- ``species_id`` — foreign key → ``species.id``
-- ``cp_rel_bias``, ``cp_rel_2sigma`` — relative Cp bias and spread, percent
-- ``h_rel_bias``, ``h_rel_2sigma`` — relative enthalpy bias and spread, percent
-- ``s_abs_2sigma`` — absolute entropy spread, J/(mol·K)
-- ``n_ref_points`` — reference points used for validated species
-- ``source`` — ``'nist-janaf'`` or ``'extrapolated'``
-
-The ``source`` column is ``nist-janaf`` for the validated species and
-``extrapolated`` for the others, which inherit a per-phase spread.
-
-``phase_detail`` refines ``phase`` for condensed species.  The raw NASA CEA
-phase indicator only distinguishes gas (``0``) from condensed (``1``-``5``);
-solid vs liquid is recovered from the species name, where ``(L)`` marks a
-liquid.  ``phase`` remains the backward-compatible grouping (``gas`` vs
-``condensed``).  Pass ``phase_detail`` to
-:meth:`~pyglenn.ThermochemicalCalculator.get_available_species` (or to
-:meth:`~pyglenn.ThermoDBQuery.find_species` /
-:meth:`~pyglenn.ThermoDBQuery.list_all_species`) to filter by ``'gas'``,
-``'liquid'``, or ``'solid'``.
-
-NASA Polynomial Format
-=======================
+NASA-9 equations
+================
 
 The NASA-9 model has seven heat-capacity terms and two integration
 constants. The dimensionless properties are:

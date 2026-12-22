@@ -491,11 +491,12 @@ class ThermochemicalCalculator:
         self, species_id: int, T1: float, T2: float
     ) -> float | None:
         """
-        Calculate ΔH°(T₂) − ΔH°(T₁) in J/mol.
+        Calculate H°(T₂) − H°(T₁) in J/mol.
 
-        Uses absolute H°(T) values (NASA-9 convention). The NASA-9
-        polynomials are continuous across interval boundaries, so T1 and T2
-        may lie in different intervals.
+        Each endpoint uses its own valid interval. A common boundary
+        does not guarantee continuity across a phase transition.
+        Check phase records before interpreting the difference as
+        single-phase sensible heating.
 
         Args:
             species_id: Database ID of the species.
@@ -525,10 +526,9 @@ class ThermochemicalCalculator:
     ) -> float | None:
         """Sensible enthalpy H°(T) − H°(t_ref) in J/mol.
 
-        Convenience alias of :meth:`calculate_enthalpy_change` with a readable
-        name and a default reference temperature of 298.15 K. Because the
-        NASA-9 polynomials are continuous across interval boundaries,
-        ``temperature`` and ``t_ref`` may lie in different intervals.
+        This calls :meth:`calculate_enthalpy_change` with 298.15 K
+        as the default reference. Both endpoints must be in the species
+        domain. Check that they belong to the same phase.
 
         Args:
             species_id: Database ID of the species.

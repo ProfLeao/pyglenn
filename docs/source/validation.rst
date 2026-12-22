@@ -1,14 +1,13 @@
 .. _validation:
 
-============================================
-Cross-Validation — pyglenn × NIST‑JANAF
-============================================
+===================================================
+Thermochemical verification and catalog comparisons
+===================================================
 
-This page documents the thermodynamic audit of **pyglenn**, comparing
-the :math:`C_p(T)`, :math:`H^\circ(T)`, and :math:`S^\circ(T)`
-properties computed by the library against the **NIST‑JANAF**
-reference values (Chase, 1998).
-
+The release audit checks the numerical evaluation of NASA-9 polynomials
+and compares the results with NIST Shomate data. The catalogs may share
+underlying measurements. Differences depend on both the species and the
+temperature.
 
 Release verification for 0.6.0
 ==============================
@@ -83,7 +82,7 @@ standard deviations. This checks the algorithm only.
 Earlier seven-gas methodology
 =============================
 
-**Reference:** NIST reference properties are computed via the Shomate
+The NIST reference uses the Shomate
 equation:
 
 .. math::
@@ -99,17 +98,20 @@ equation:
 where :math:`t = T / 1000` and the coefficients *A*–*H* were extracted
 directly from the `NIST Chemistry WebBook (SRD 69)`_.
 
-**pyglenn:** Properties are calculated from NASA‑9 polynomials stored
+The Shomate enthalpy expression gives kJ/mol. The script converts it to
+J/mol before subtraction. Cp and S use J/(mol K). The coefficient H in
+the expression belongs to Shomate. For pyglenn the script subtracts
+its own enthalpy at 298.15 K using the NASA-9 polynomials stored
 in the bundled SQLite database (``thermo.db``).
 
 The grid runs from 300 to 3000 K in 50 K steps. Only points inside
 the Shomate domain are included.
 
-**Error metrics:**
+Signed and relative differences are defined by
 
 .. math::
 
-   \varepsilon_{\text{abs}} &= X_{\text{pyglenn}} - X_{\text{NIST}} \\[4pt]
+   \Delta X &= X_{\text{pyglenn}} - X_{\text{NIST}} \\[4pt]
    \varepsilon_{\text{rel}}(\%) &=
    \frac{X_{\text{pyglenn}} - X_{\text{NIST}}}{|X_{\text{NIST}}|}
    \times 100
