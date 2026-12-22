@@ -645,6 +645,42 @@ class ThermochemicalCalculator:
         cp = cp_r * self.r_ref
         return cp / (cp - self.r_ref)
 
+    def ideal_gas_mixture_properties(
+        self,
+        mixture: Mixture,
+        temperature: float,
+        *,
+        pressure: float = 100000.0,
+    ) -> MixedProperties:
+        """Return ideal gas properties at total pressure in Pa.
+
+        Apply entropy of mixing and pressure corrections once, after
+        evaluating reference properties for the unchanged composition.
+        """
+        if not self.connected:
+            raise DatabaseNotConnectedError(
+                'ideal gas evaluation requires a connection'
+            )
+        mixture.validate()
+        if not math.isfinite(pressure) or pressure <= 0:
+            raise ValueError('pressure must be finite and positive in Pa')
+        if not math.isfinite(temperature) or temperature <= 0:
+            raise ValueError('temperature must be finite and positive in K')
+        for sid, x in mixture.species:
+            if x == 0:
+                continue
+            info = self.db.get_species_info(sid)
+            if info is None:
+                raise SpeciesNotFoundError(sid)
+            if info.phase != 'gas':
+                raise CompositionError(f'{info.name} is not a gas')
+        ref = self.mixture_properties(mixture, temperature)
+        mixing = math.fsum(x * math.log(x) for _, x in mixture.species if x > 0)
+        entropy = ref.s_molar - self.r_ref * (
+            mixing + (math.log(pressure) - math.log(100000.0))
+        )
+        return replace(ref, s_molar=entropy, s_mass=entropy / ref.molar_mass)
+
     def mixture_properties(
         self,
         mixture: Mixture,
@@ -654,6 +690,7 @@ class ThermochemicalCalculator:
     ) -> MixedProperties:
         """Calculate properties of a mixture with a known composition.
 
+        Entropy is the weighted standard-state mean without mixing or pressure.
         No chemical equilibrium is solved: the composition is an input, not a
         result. Properties are composed per mole of mixture by mole-fraction
         weighting of each component's properties, then converted to a mass
@@ -688,6 +725,8 @@ class ThermochemicalCalculator:
         comps: list[tuple[float, ThermoProperties, float]] = []
         skipped: list[str] = []
         for species_id, fraction in mixture.species:
+            if fraction == 0:
+                continue
             info = self.db.get_species_info(species_id)
             if info is None:
                 raise SpeciesNotFoundError(species_id)

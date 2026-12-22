@@ -7,6 +7,7 @@ with :func:`dataclasses.asdict` (or the ``to_dict`` convenience method).
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass
 from typing import Any
@@ -196,6 +197,8 @@ class Mixture:
         """
         from .calculator import CompositionError  # local import: avoid cycle
 
+        if not math.isfinite(tol) or tol < 0:
+            raise CompositionError('invalid composition tolerance')
         if not self.species:
             raise CompositionError('mixture has no species')
 
@@ -205,6 +208,8 @@ class Mixture:
             if species_id in seen:
                 raise CompositionError(f'duplicate species id {species_id} in mixture')
             seen.add(species_id)
+            if not math.isfinite(fraction):
+                raise CompositionError('mole fractions must be finite')
             if fraction < 0.0:
                 raise CompositionError(
                     f'negative mole fraction {fraction!r} for species id {species_id}'

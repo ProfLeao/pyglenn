@@ -1344,3 +1344,55 @@ def test_documented_gibbs_audit() -> None:
         )
     assert report['experimental']['outside'] == ['Mo(cr)']
     assert report['summary']['absolute_p100'] == pytest.approx(0.2767018, abs=1e-6)
+
+
+@pytest.mark.parametrize('fraction', [math.nan, math.inf, -math.inf])
+def test_nonfinite_composition(fraction: float) -> None:
+    with pytest.raises(CompositionError, match='finite'):
+        Mixture(((1, fraction),)).validate()
+
+
+def test_ideal_air_pressure_and_reference_entropy() -> None:
+    with ThermochemicalCalculator() as calc:
+
+        def sid(name: str) -> int:
+            return calc.get_available_species(name, exact_match=True)[0].id
+
+        gas = Mixture(
+            tuple(
+                (sid(n), x)
+                for n, x in [
+                    ('N2', 0.78084),
+                    ('O2', 0.209476),
+                    ('Ar', 0.009365),
+                    ('CO2', 0.000319),
+                ]
+            )
+        )
+        for t in (298.15, 800.0, 1500.0, 3000.0):
+            ref = calc.mixture_properties(gas, t)
+            ideal = calc.ideal_gas_mixture_properties(gas, t)
+            assert ideal.s_molar == pytest.approx(
+                calc.calculate_properties(sid('Air'), t).s, abs=2e-6
+            )
+            assert ideal.s_molar - ref.s_molar == pytest.approx(4.71365849782532)
+            compressed = calc.ideal_gas_mixture_properties(gas, t, pressure=2e5)
+            assert ideal.s_molar - compressed.s_molar == pytest.approx(
+                calc.r_ref * math.log(2)
+            )
+            assert compressed.s_mass == pytest.approx(
+                compressed.s_molar / ref.molar_mass
+            )
+            assert (
+                compressed.cp_molar == ref.cp_molar
+                and compressed.h_molar == ref.h_molar
+            )
+        pure = Mixture(((sid('O2'), 1.0), (sid('Cr(cr)'), 0.0)))
+        assert calc.ideal_gas_mixture_properties(
+            pure, 3000.0
+        ) == calc.mixture_properties(pure, 3000.0)
+        with pytest.raises(CompositionError):
+            calc.ideal_gas_mixture_properties(Mixture(((sid('Cr(cr)'), 1.0),)), 500.0)
+        for p in (0.0, -1.0, math.nan, math.inf):
+            with pytest.raises(ValueError, match='pressure'):
+                calc.ideal_gas_mixture_properties(pure, 500.0, pressure=p)

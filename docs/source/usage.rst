@@ -167,6 +167,16 @@ composition is an input. Out-of-range components raise
 :class:`~pyglenn.TemperatureOutOfRangeError` with ``strict=True`` (default)
 or are skipped and renormalized (with a warning) when ``strict=False``.
 
+Reference entropy and ideal gases
+---------------------------------
+
+``mixture_properties`` returns the mole-weighted standard entropy.
+For a gas at total pressure P (Pa), use
+``calc.ideal_gas_mixture_properties(mixture, T, pressure=100000.0)``.
+It adds the ideal mixing term and the pressure correction relative to
+1 bar. It rejects condensed components and never renormalizes the input.
+Zero fractions make no contribution. Cp and H keep their reference values.
+
 Fitting NASA-9 coefficients
 ===========================
 
