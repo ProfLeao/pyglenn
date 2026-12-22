@@ -67,56 +67,8 @@ T_MIN, T_MAX, T_PTS = 300.0, 3000.0, 55
 TEMPERATURES = np.linspace(T_MIN, T_MAX, T_PTS)
 
 # ── Shomate Coefficients (NIST-JANAF, Chase 1998) ─────────────────────────
-SHOMATE: dict[str, list[dict[str, float]]] = {
-    'CO2': [
-        dict(Tmin=298, Tmax=1200, A=24.99735, B=55.18696, C=-33.69137,
-             D=7.948387, E=-0.136638, F=-403.6075, G=228.2431, H=-393.5224),
-        dict(Tmin=1200, Tmax=6000, A=58.16639, B=2.720074, C=-0.492289,
-             D=0.038844, E=-6.447293, F=-425.9186, G=263.6125, H=-393.5224),
-    ],
-    'N2': [
-        dict(Tmin=100, Tmax=500, A=28.98641, B=1.853978, C=-9.647459,
-             D=16.63537, E=0.000117, F=-8.671914, G=226.4168, H=0.0),
-        dict(Tmin=500, Tmax=2000, A=19.50583, B=19.88705, C=-8.598535,
-             D=1.369784, E=0.527601, F=-4.935202, G=212.3900, H=0.0),
-        dict(Tmin=2000, Tmax=6000, A=35.51872, B=1.128728, C=-0.196103,
-             D=0.014662, E=-4.553760, F=-18.97091, G=224.9810, H=0.0),
-    ],
-    'CO': [
-        dict(Tmin=298, Tmax=1300, A=25.56759, B=6.096130, C=4.054656,
-             D=-2.671301, E=0.131021, F=-118.0089, G=227.3665, H=-110.5271),
-        dict(Tmin=1300, Tmax=6000, A=35.15070, B=1.300095, C=-0.205921,
-             D=0.013550, E=-3.282780, F=-127.8375, G=231.7120, H=-110.5271),
-    ],
-    'H2O': [
-        dict(Tmin=500, Tmax=1700, A=30.09200, B=6.832514, C=6.793435,
-             D=-2.534480, E=0.082139, F=-250.8810, G=223.3967, H=-241.8264),
-        dict(Tmin=1700, Tmax=6000, A=41.96426, B=8.622053, C=-1.499780,
-             D=0.098119, E=-11.15764, F=-272.1797, G=219.7809, H=-241.8264),
-    ],
-    'O2': [
-        dict(Tmin=100, Tmax=700, A=31.32234, B=-20.23531, C=57.86644,
-             D=-36.50624, E=-0.007374, F=-8.903471, G=246.7945, H=0.0),
-        dict(Tmin=700, Tmax=2000, A=30.03235, B=8.772972, C=-3.988133,
-             D=0.788313, E=-0.741599, F=-11.32468, G=236.1663, H=0.0),
-        dict(Tmin=2000, Tmax=6000, A=20.91111, B=10.72071, C=-2.020498,
-             D=0.146449, E=9.245722, F=5.337651, G=237.6185, H=0.0),
-    ],
-    'NH3': [
-        dict(Tmin=298, Tmax=1400, A=19.99563, B=49.77119, C=-15.37599,
-             D=1.921168, E=0.189174, F=-53.30667, G=203.8591, H=-45.89806),
-        dict(Tmin=1400, Tmax=6000, A=52.02427, B=18.48801, C=-3.765128,
-             D=0.248541, E=-12.45799, F=-85.53895, G=223.8022, H=-45.89806),
-    ],
-    'SO2': [
-        dict(Tmin=298, Tmax=1200, A=21.43049, B=74.35094, C=-57.75217,
-             D=16.35534, E=0.086731, F=-305.7688, G=254.8872, H=-296.8422),
-        dict(Tmin=1200, Tmax=6000, A=57.48188, B=1.009328, C=-0.076290,
-             D=0.005174, E=-4.045401, F=-324.4140, G=302.7798, H=-296.8422),
-    ],
-}
-
-# ── Shomate equation evaluators ───────────────────────────────────────────
+with open(os.path.join(SCRIPT_DIR, 'shomate_reference.json'), encoding='utf8') as source:
+    SHOMATE = {name: item['ranges'] for name, item in json.load(source)['species'].items()}
 
 def shomate_cp(coef: dict[str, float], T: float) -> float:
     t = T / 1000.0
@@ -144,7 +96,6 @@ def nist_reference(species: str, T: float) -> dict[str, float]:
         'cp': shomate_cp(coef, T),
         'dh_298': shomate_h(coef, T) * 1000.0,
         's': shomate_s(coef, T),
-        'coef': coef,
     }
 
 # ── Error metrics ─────────────────────────────────────────────────────────
@@ -182,6 +133,7 @@ def collect_data() -> dict[str, dict[str, Any]]:
                 continue
 
             sid = target.id
+            anchor = calc.calculate_properties(sid, 298.15).h_relative
             log.info('  ✓ ID: %d | MW: %s', sid, target.molecular_weight)
 
             for T in TEMPERATURES:
@@ -191,12 +143,9 @@ def collect_data() -> dict[str, dict[str, Any]]:
                 except ValueError:
                     continue
 
-                try:
-                    props = calc.calculate_properties(sid, Tk)
-                except ThermoCalcError:
-                    continue
+                props = calc.calculate_properties(sid, Tk)
 
-                dh_py = props.h_relative - ref['coef']['H'] * 1000.0
+                dh_py = props.h_relative - anchor
 
                 results[py_name][Tk] = {
                     'nist': {'cp': ref['cp'], 'dh_298': ref['dh_298'], 's': ref['s']},

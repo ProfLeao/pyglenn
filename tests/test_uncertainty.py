@@ -397,3 +397,26 @@ def test_bundled_covariance_lookup(tmp_path: Path) -> None:
         assert calc.uncertainty(i, 2000, model=None).reason
         conn.execute("UPDATE coefficient_covariances SET units='[]'")
         assert calc.uncertainty(i, 500, model=None).reason
+
+
+def test_seven_gas_audit_uses_species_enthalpy_anchor() -> None:
+    import runpy
+
+    script = Path(__file__).resolve().parents[1] / 'docs/audit/audit_code.py'
+    rows = runpy.run_path(str(script))['collect_data']()
+    assert set(rows) == {'CO', 'CO2', 'H2O', 'N2', 'O2', 'NH3', 'SO2'}
+    assert rows['NH3'][300]['pyglenn']['dh_298'] == pytest.approx(65.96048, abs=1e-5)
+    with ThermochemicalCalculator() as calc:
+        for name, data in rows.items():
+            sid = calc.get_available_species(name, exact_match=True)[0].id
+            assert sorted(data) == list(range(500 if name == 'H2O' else 300, 3001, 50))
+            for t, pair in data.items():
+                d = calc.discrepancy(sid, t)
+                for key, delta in [
+                    ('cp', d.delta_cp),
+                    ('dh_298', d.delta_h),
+                    ('s', d.delta_s),
+                ]:
+                    assert pair['pyglenn'][key] - pair['nist'][key] == pytest.approx(
+                        delta, abs=1e-8, rel=0
+                    )
