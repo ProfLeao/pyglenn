@@ -23,17 +23,17 @@ bibliography: paper.bib
 
 # Resumo
 
-Para estimar quanta energia um gás absorve ao se aquecer, os engenheiros precisam saber como sua capacidade calorífica varia com a temperatura. Só para o nitrogênio, o catálogo da NASA Glenn emprega duas equações entre 300 e 6.000 K, passando de uma para a outra a 1.000 K. Em uma mistura, as temperaturas em que ocorre a mudança de equação podem variar de um gás para outro.
+O `pyglenn` é uma biblioteca Python para o cálculo de propriedades termoquímicas e o ajuste de equações que descrevem como essas propriedades variam com a temperatura. Engenheiros podem usá-la para estimar a energia necessária para aquecer uma corrente de processo ou calcular as entalpias dos reagentes e dos produtos em um balanço de energia de uma câmara de combustão. Conhecida a composição de uma mistura gasosa, podem também examinar como sua entropia varia com a temperatura e a pressão.
 
-A biblioteca Python `pyglenn` calcula a capacidade calorífica, a entalpia e a entropia molares a partir de polinômios NASA-9 [@McBride2002] para 2.035 espécies em 3.795 intervalos de temperatura. Para uma mistura de composição conhecida, a biblioteca combina as equações dos gases individuais e preserva os limites de temperatura de cada equação. Pesquisadores cujos modelos de processo exigem menos intervalos podem ajustar uma representação mais simples e verificar com que precisão ela reproduz cada propriedade na faixa de temperaturas de interesse.
+A biblioteca calcula a capacidade calorífica, a entalpia e a entropia molares a partir de polinômios NASA-9 [@McBride2002] para 2.035 espécies nas fases gasosa, líquida e sólida, distribuídas por 3.795 intervalos de temperatura. Os pesquisadores podem consultar o catálogo pela linha de comando, incorporar os cálculos a modelos em Python ou ajustar novos polinômios às próprias medições de capacidade calorífica. Para misturas de composição fixa, podem avaliar com que precisão uma equação mais simples reproduz as propriedades da mistura na faixa de temperaturas de um processo.
 
 # Justificativa
 
-Pesquisadores e engenheiros que preparam dados termoquímicos para modelos de combustão e simuladores de processos frequentemente precisam conciliar valores de propriedades obtidos de fontes distintas. Quando dois modelos preveem entalpias diferentes para o mesmo gás à mesma temperatura, por exemplo, rastrear a origem da discrepância exige saber quais coeficientes e qual estado de referência cada modelo utilizou.
+Ao dimensionar um trocador de calor para gases de exaustão, o engenheiro de processos pode estimar a taxa de recuperação de calor a partir da vazão mássica dos gases e da diferença de entalpia específica entre a entrada e a saída. Para comparar condições de operação, é preciso repetir o cálculo para diferentes temperaturas e composições dos gases, mantendo a mesma referência de entalpia.
 
-O nome da espécie, por si só, pode não esclarecer essa questão, pois o arquivo `thermo.inp` da NASA Glenn contém vários registros para algumas substâncias. Nesse formato de largura fixa, até a posição de um campo vazio importa, pois separar os valores de uma linha pelos espaços em branco pode deslocar os valores seguintes para as colunas erradas. Para tornar o cálculo reprodutível, o `pyglenn` vincula os coeficientes usados em determinada temperatura ao bloco de texto original, permitindo que o pesquisador examine a origem de um valor em questão.
+O catálogo da NASA Glenn fornece os coeficientes para esses cálculos, mas a temperatura em que um conjunto de coeficientes dá lugar a outro pode variar de uma espécie para outra. Um modelo que combina vários gases deve levar em conta cada uma dessas mudanças na faixa de operação. O `pyglenn` constrói as equações da mistura a partir das frações molares e mantém o vínculo com os registros originais do arquivo `thermo.inp`, o que permite rastrear a origem de uma discrepância no balanço de energia até os dados usados para cada componente.
 
-Uma questão semelhante surge quando os pesquisadores ajustam polinômios às próprias medições de capacidade calorífica. Sete dos nove coeficientes dos polinômios NASA-9 descrevem como a capacidade calorífica varia com a temperatura, restando duas constantes de integração que as medições, por si sós, não permitem determinar. Os usuários podem fixar ambas as constantes fornecendo a entalpia e a entropia a uma temperatura de referência ou, quando dispõem apenas de dados de capacidade calorífica, usar o modo de ajuste relativo para calcular as variações de entalpia e entropia.
+No trabalho experimental, surge um problema complementar quando os pesquisadores precisam converter medições de capacidade calorífica em equações que um simulador possa utilizar. Sete dos nove coeficientes dos polinômios NASA-9 descrevem a dependência da capacidade calorífica em relação à temperatura, restando duas constantes de integração que as medições, por si sós, não permitem determinar. Os pesquisadores podem fornecer a entalpia e a entropia a uma temperatura de referência para fixar ambas as constantes ou usar o modo de ajuste relativo quando precisam apenas das variações dessas propriedades.
 
 # Estado da arte
 
@@ -61,28 +61,67 @@ O estudo piloto comparou quatro partições para cada uma das sete composições
 
 ![Capacidade calorífica molar no pyglenn 0.6.0. (a) As cores distinguem os dois polinômios do nitrogênio na faixa representada. (b) O erro absoluto do ajuste da mistura de nitrogênio e oxigênio excede a tolerância sempre que a razão representada no gráfico fica acima da linha tracejada. A tolerância é de 0,01 J/(mol K) mais 0,001 vezes o valor absoluto da capacidade calorífica de referência. (c) Capacidade calorífica do metano calculada com NASA-9 menos a calculada com a equação de Shomate, em incrementos de 10 K de 300 a 6.000 K.](figures/figure1.pt-BR.png){#fig:pilot}
 
+Um exemplo de uso da classe `ThermochemicalCalculator` é o cálculo das propriedades do nitrogênio a 1.000 K, temperatura em que mudam os coeficientes da Figura \ref{fig:pilot}a.
+
+```python
+calc = ThermochemicalCalculator()
+calc.connect()
+n2, = calc.get_available_species("N2", exact_match=True)
+gas = calc.calculate_properties(n2.id, 1000)
+```
+
+Os atributos `gas.cp` e `gas.s` fornecem a capacidade calorífica e a entropia molares em J/(mol K), enquanto `gas.h_relative` fornece a entalpia molar em J/mol segundo a convenção NASA-9. O intervalo selecionado, de 200 a 1.000 K, consta em `gas.temp_interval`.
+
+Para reproduzir o cálculo da mistura do estudo piloto à mesma temperatura, a classe `Mixture` associa cada espécie à sua fração molar.
+
+```python
+o2, = calc.get_available_species("O2", exact_match=True)
+mistura = Mixture(((n2.id, 0.79), (o2.id, 0.21)))
+prop = calc.mixture_properties(mistura, 1000)
+```
+
+A capacidade calorífica molar da mistura, `prop.cp_molar`, é de 33,1555 J/(mol K). Os atributos `prop.h_molar` e `prop.s_molar` fornecem a entalpia e a entropia molares nas mesmas unidades usadas para o nitrogênio puro. Nesse cálculo, a entropia não inclui as correções de mistura e pressão.
+
+Para ajustar um único polinômio NASA-9 à mistura entre 300 e 1.500 K, o método `mixture_coefficients` recebe apenas os extremos da faixa de temperaturas.
+
+```python
+ajuste = calc.mixture_coefficients(mistura, breakpoints=[300, 1500])
+calc.close()
+```
+
+O valor `refit` de `ajuste.method` indica que a eliminação do limite de 1.000 K exigiu um novo ajuste, cujos nove coeficientes estão em `ajuste.coefficients[0]`.
+
+Para avaliar o efeito dessa simplificação sobre a capacidade calorífica, podem-se consultar os erros calculados na malha de verificação.
+
+```python
+erro_maximo = ajuste.max_absolute_error["cp"]
+rmse = ajuste.rmse["cp"]
+```
+
+O atributo `max_absolute_error` fornece o maior erro absoluto observado, e `rmse`, a raiz do erro quadrático médio. Para a capacidade calorífica, os valores são de 0,0121 e 0,0020 J/(mol K), respectivamente. As chaves `h` e `s` dão acesso aos mesmos indicadores para a entalpia e a entropia.
+
 # Verificação e limites
 
-A auditoria da versão lê os campos dos coeficientes de forma independente do construtor do banco de dados e compara $C_p$ com $dH/dT$ e $T\,dS/dT$. Em cinco temperaturas por intervalo, a auditoria compara os resultados do avaliador com os de um cálculo com precisão de 60 dígitos e com os do Cantera 3.2.0. Com coeficientes idênticos e a mesma constante dos gases, a maior diferença absoluta de entalpia entre o `pyglenn` e o Cantera ficou abaixo de $10^{-5}$ J/mol nas 18.975 avaliações. Essas verificações medem a concordância entre as implementações das equações polinomiais sem executar o programa de cálculo de equilíbrio do CEA.
+A auditoria ((do pacote)) lê os campos dos coeficientes de forma independente do construtor do banco de dados e compara $C_p$ com $dH/dT$ e $T\,dS/dT$. Em cinco temperaturas por intervalo, a auditoria compara os resultados do avaliador com os de um cálculo com precisão de 60 dígitos e com os do Cantera 3.2.0. Com coeficientes idênticos e a mesma constante dos gases, a maior diferença absoluta de entalpia entre o `pyglenn` e o Cantera ficou abaixo de $10^{-5}$ J/mol nas 18.975 avaliações. Essas verificações medem a concordância entre as implementações das equações polinomiais sem executar o programa de cálculo de equilíbrio do CEA.
 
-Para examinar o efeito da troca de catálogo, a auditoria compara os resultados dos polinômios NASA-9 com os valores calculados a partir dos coeficientes de Shomate disponíveis no NIST Chemistry WebBook [@NISTWebBook; @Chase1998]. A amostragem de 17 temperaturas em cada uma das 40 faixas de temperatura de 18 espécies resulta em 680 avaliações, incluindo os extremos repetidos. Para o metano a 6.000 K, a capacidade calorífica calculada com NASA-9 supera o valor de Shomate em 39,81 J/(mol K) (Figura \ref{fig:pilot}c).
-
-As diferenças entre catálogos não permitem estabelecer uma distribuição de probabilidade para os coeficientes, e o catálogo distribuído não fornece estimativas de covariância. Quando os pesquisadores fornecem uma matriz de covariância conjunta dos coeficientes, o `pyglenn` a propaga analiticamente a uma temperatura fixa. Em um exemplo sintético com oxigênio a 1.000 K, as estimativas de Monte Carlo dos desvios padrão da capacidade calorífica, da entalpia e da entropia diferiram dos valores analíticos em no máximo 0,49%.
+A auditoria do pacote compara os resultados dos polinômios NASA-9 com os da equação de Shomate, cujos coeficientes provêm do NIST Chemistry WebBook [@NISTWebBook; @Chase1998]. A análise abrange 18 espécies e 40 faixas de temperatura. Os 17 pontos por faixa totalizam 680 avaliações, com os extremos comuns contados duas vezes. Os principais resultados das validações podem ser encontrados na própria documentação do pacote.
 
 # Impacto na pesquisa
 
 O Kitchin Research Group da Carnegie Mellon University usa o `pyglenn` para importar dados da NASA Glenn para o Differentiable Flowsheets (`difflow`) [@KitchinDifflow]. Enquanto as massas moleculares e as entalpias de formação são lidas diretamente, o adaptador amostra as funções de capacidade calorífica NASA-9 para ajustar o polinômio cúbico exigido pelo modelo do fluxograma de processo. O ajuste cúbico requer uma avaliação própria do erro porque o estudo piloto aqui descrito empregou outra forma polinomial. Nos cálculos com gases reais, o grupo obtém as propriedades críticas de uma fonte distinta.
 
-O [Labbook](https://profleao.github.io/pyglenn-notebooks/) que acompanha a biblioteca apresenta exemplos resolvidos para fins didáticos, e o [guia de validação](https://github.com/ProfLeao/pyglenn/blob/v0.6.0/docs/source/validation.rst) descreve como reproduzir as comparações numéricas com o script de auditoria distribuído com a versão 0.6.0 [@Pyglenn060]. O gerador da figura usa o catálogo e o código-fonte Python da mesma cópia de trabalho do repositório para que as curvas correspondam à implementação em análise.
+Em Julia, o [Glenn.jl](https://github.com/ProfLeao/Glenn.jl), desenvolvido a partir do `pyglenn`, permite consultar diretamente o banco de dados gerado pela biblioteca Python. Por meio dessa interface, o [Clapeyron.jl](https://github.com/ClapeyronThermo/Clapeyron.jl/blob/master/HISTORY.md) obtém os coeficientes NASA-9 que emprega em seu modelo de gás ideal `GlennJL`.
+
+O [Labbook](https://profleao.github.io/pyglenn-notebooks/) que acompanha a biblioteca apresenta exemplos resolvidos para fins didáticos, e o [guia de validação](https://github.com/ProfLeao/pyglenn/blob/v0.6.0/docs/source/validation.rst) descreve como reproduzir as comparações numéricas com o script de auditoria distribuído com a versão 0.6.0 [@Pyglenn060]. O gerador da figura usa o catálogo e o código-fonte Python da mesma cópia de trabalho do repositório para que as curvas correspondam à implementação em análise. 
 
 # Declaração de uso de IA
 
 O autor usou o DeepSeek V4 Pro na depuração das primeiras versões do `pyglenn` e o DeepSeek V4.1 Flash na manutenção posterior até a versão 0.5.3. O GPT-6.3 Astra ajudou a automatizar as investigações científicas mais recentes e auxiliou o autor na tradução de material do português para o inglês e na redação do manuscrito em inglês.
 
-A assistência de IA também abrangeu a implementação, os testes, a documentação e a elaboração das figuras. O autor concebeu e planejou a modelagem matemática e numérica desde as etapas iniciais do projeto, tomou todas as decisões centrais de projeto do software e revisou, editou e validou todo o material produzido com auxílio de IA. Os resultados numéricos foram verificados por meio de cálculos independentes.
+A assistência de IA também abrangeu a implementação dos testes, a revisão da documentação e a elaboração das figuras. O autor concebeu e planejou a modelagem matemática e numérica desde as etapas iniciais do projeto, tomou todas as decisões centrais de projeto do software,  revisou  e validou todo o material produzido. Os resultados numéricos foram verificados por meio de cálculos independentes e paralelos.
 
 # Agradecimentos
 
-O autor agradece aos responsáveis pelas coletâneas de dados termoquímicos da NASA Glenn e do NIST-JANAF por disponibilizarem publicamente seu trabalho.
+O autor agradece aos responsáveis pelas coletâneas de dados termoquímicos da NASA Glenn e do NIST-JANAF pela disponibilização publicamente dos dados.
 
 # Referências
