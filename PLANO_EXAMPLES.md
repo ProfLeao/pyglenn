@@ -49,13 +49,13 @@ interpretados. As verificações passam e a coleção alcança 15 de 15 métodos
 
 ## 2. Misturas · prioridade alta
 
-- [ ] Em `03_mixture_properties.ipynb`, usar o ar binário já definido para
+- [x] Em `03_mixture_properties.ipynb`, usar o ar binário já definido para
   comparar `mixture_properties` com a avaliação dos intervalos retornados
   por `mixture_coefficients`. Usar a mesma constante dos gases e base molar.
-- [ ] Tabular diferenças de Cp, H e S em pontos interiores e imediatamente
+- [x] Tabular diferenças de Cp, H e S em pontos interiores e imediatamente
   antes e depois de cada fronteira interna. Comparar cada lado com o cálculo
   direto correspondente, sem presumir continuidade perfeita dos dados.
-- [ ] Comparar `ideal_gas_mixture_properties` a 1 e 2 bar, em Pa, a 500 K.
+- [x] Comparar `ideal_gas_mixture_properties` a 1 e 2 bar, em Pa, a 500 K.
   Isolar a contribuição da mistura à entropia a 1 bar e a da pressão ao
   passar para 2 bar. Explicar por que as correções entram uma única vez.
 
