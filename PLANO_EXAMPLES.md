@@ -82,11 +82,11 @@ metas de convergência não atingidas. Usar `tests/test_uncertainty.py` como ref
 
 ## 4. Ajustes NASA-9 · prioridade média
 
-- [ ] Em `04_fitting.ipynb`, ajustar os mesmos dados com os modos
+- [x] Em `04_fitting.ipynb`, ajustar os mesmos dados com os modos
   `absolute` e `relative` de `fit_nasa9` e `fit_nasa9_multi`. Obter as
   referências absolutas de H e S da espécie e do conjunto usados em cada
   ajuste. Evitar reutilizar âncoras sintéticas no ajuste do catálogo.
-- [ ] Comparar Cp e incrementos de H e S entre modos. Mostrar os valores
+- [x] Comparar Cp e incrementos de H e S entre modos. Mostrar os valores
   na referência e os limites laterais na quebra de 1000 K.
 
 O modo relativo zera H e S na referência e o absoluto recupera
