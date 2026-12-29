@@ -110,15 +110,15 @@ e nenhum exemplo modifica o catálogo instalado ou exige arquivos de outra sess�
 
 ## 6. Integração e verificação final
 
-- [ ] Atualizar `examples/README.md` com os sete tutoriais, dependências,
+- [x] Atualizar `examples/README.md` com os sete tutoriais, dependências,
   objetivos e ordem sugerida. Conferir os extras de instalação em
   `pyproject.toml` e testar em ambiente limpo.
-- [ ] Editar somente os originais em `examples/`. O Sphinx copia os arquivos
+- [x] Editar somente os originais em `examples/`. O Sphinx copia os arquivos
   via `docs/source/conf.py` e inclui todos via `docs/source/examples.md`.
-- [ ] Executar os sete notebooks sem saídas anteriores e em kernels separados.
+- [x] Executar os sete notebooks sem saídas anteriores e em kernels separados.
   Conferir unidades, legendas, contraste, links e leitura das tabelas no HTML.
   Manter cada célula dentro do limite configurado de 120 segundos.
-- [ ] Rodar a suíte e gerar a documentação da raiz com os extras de testes,
+- [x] Rodar a suíte e gerar a documentação da raiz com os extras de testes,
   exemplos e documentação instalados. Forçar a execução para evitar que
   resultados salvos ocultem falhas.
 
@@ -127,6 +127,16 @@ python -m pytest
 python -m sphinx -E -a -W -b html -D nb_execution_mode=force docs/source docs/build/html
 ```
 
-- [ ] Registrar na revisão os resultados dos testes, da geração do HTML e
+- [x] Registrar na revisão os resultados dos testes, da geração do HTML e
   das verificações numéricas. Confirmar que o índice contém sete páginas
   e que o diff não inclui bancos gerados nem cópias da documentação.
+
+### Resultado da verificação
+
+A suíte passou nos dois ambientes com Python 3.12 (155 testes e 28 avisos
+em cada execução). A instalação limpa dos extras passou no `pip check`.
+O Sphinx executou os sete notebooks e gerou as sete páginas com os links
+locais verificados. As verificações de continuidade a 1000 K passaram
+nos dois modos de ajuste. A simulação atingiu a meta de 0,5% com 4096
+amostras por réplica. O catálogo reconstruído reproduziu os seis valores
+de referência do O₂ a 800 e 1500 K.
