@@ -23,9 +23,15 @@ docs/build/
 docs/source/audit/
 docs/source/examples/
 
-# Local JOSS files
-docs/paper_JOSS/paper.pdf
-/docs/paper_JOSS/figures/figure1.pdf
+# Track only the JOSS submission and its dependencies
+/docs/paper_JOSS/*
+!/docs/paper_JOSS/paper.md
+!/docs/paper_JOSS/paper.bib
+!/docs/paper_JOSS/figures/
+/docs/paper_JOSS/figures/*
+!/docs/paper_JOSS/figures/figure1.png
+
+# Local transfer notes
 /PyGlenn_0.6.0_Guia_de_Transferencia_Astra.md
 
 # Tool caches
