@@ -101,7 +101,7 @@ as âncoras fornecidas. Verificar a continuidade conforme as garantias de
   `ThermoDBQuery`. Fechar conexões antes de remover o diretório temporário.
 - [x] Comparar as propriedades de uma espécie no banco reconstruído e no
   empacotado. Explicar a opção de mesclagem de duplicatas usada na construção.
-- [ ] Criar `07_cli_usage.ipynb` com `pyglenn --help`, `build`, `validate`
+- [x] Criar `07_cli_usage.ipynb` com `pyglenn --help`, `build`, `validate`
   e `query`. Usar `subprocess.run` com lista de argumentos e `check=True`.
   Construir um banco temporário próprio, independente do notebook 06.
 
