@@ -65,14 +65,14 @@ molar varia em −R ln 2 para a mesma composição e temperatura.
 
 ## 3. Incerteza · prioridade alta
 
-- [ ] Criar `05_uncertainty_analysis.ipynb` e incluir um link no notebook 02.
+- [x] Criar `05_uncertainty_analysis.ipynb` e incluir um link no notebook 02.
   Distinguir a discrepância frente a Shomate da incerteza dos coeficientes.
   Mostrar como interpretar a ausência de modelo com `model=None`.
-- [ ] Para O₂ a 800 K, identificar o intervalo ativo e construir um
+- [x] Para O₂ a 800 K, identificar o intervalo ativo e construir um
   `CoefficientModel` normal com covariância sintética, simétrica e
   semidefinida positiva. Explicar ordem, unidades, escalas e origem dos
   parâmetros. Destacar que os valores são didáticos e não experimentais.
-- [ ] Usar `uncertainty` a temperatura fixa, primeiro com propagação analítica
+- [x] Usar `uncertainty` a temperatura fixa, primeiro com propagação analítica
   e depois com `MonteCarloConfig`. Fixar semente, orçamento e réplicas.
   Comparar os desvios padrão de Cp, H e S e explicar o erro de amostragem.
 
