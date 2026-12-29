@@ -95,11 +95,11 @@ as âncoras fornecidas. Verificar a continuidade conforme as garantias de
 
 ## 5. Banco de dados e CLI · prioridades média e baixa
 
-- [ ] Criar `06_database_management.ipynb`. Localizar o `thermo.inp`
+- [x] Criar `06_database_management.ipynb`. Localizar o `thermo.inp`
   distribuído via `importlib.resources`, construir um SQLite temporário com
   `ThermoDBBuilder` e executar `get_statistics` e `validate_database` com
   `ThermoDBQuery`. Fechar conexões antes de remover o diretório temporário.
-- [ ] Comparar as propriedades de uma espécie no banco reconstruído e no
+- [x] Comparar as propriedades de uma espécie no banco reconstruído e no
   empacotado. Explicar a opção de mesclagem de duplicatas usada na construção.
 - [ ] Criar `07_cli_usage.ipynb` com `pyglenn --help`, `build`, `validate`
   e `query`. Usar `subprocess.run` com lista de argumentos e `check=True`.
