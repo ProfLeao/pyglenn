@@ -1,25 +1,25 @@
-# Checklist de atualização do pyglenn
+# pyglenn release checklist
 
-Preparar a candidata em `release/vX.Y.Z`. A revisão precede o merge em
-`main`. A criação de tag e a publicação são etapas separadas.
+Prepare the release candidate on `release/vX.Y.Z`. Review it before merging
+into `main`. Create the tag and publish the release in separate steps.
 
-## Tipos de mudança
+## Checks by change type
 
-| Tipo | Onde | Ações | Verificações |
+| Change | Location | Tasks | Checks |
 | --- | --- | --- | --- |
-| Código | `src/pyglenn/` | manter type hints e testes | pytest, ruff, mypy, sphinx, build |
-| Dados | `data/thermo.inp` | rebuild em duas etapas | gates do rebuild, validate_database, pytest |
-| Schema | `builder.py` e `database.py` | migração idempotente, atualizar `validate_database`, documentar | rebuild + populate, pytest, sphinx |
-| Dependências | `pyproject.toml`, `conda.recipe/meta.yaml` | manter os dois em sincronia | build, pytest |
-| Suporte de Python | `pyproject.toml`, CI, docs | `requires-python`, classifiers, matrix, `ruff target-version` | CI verde |
-| Documentação | `docs/source/`, `examples/` | fonte única em `examples/`, skill avoid-ai-writing, permalink no blog | sphinx -W, auditoria |
-| CI | `.github/workflows/` | validar YAML e revisar gatilhos | revisão manual |
-| Paper (só em mudanças grandes) | `docs/paper_zenodo/` | atualizar `paper.md`, aplicar avoid-ai-writing, regenerar PDF | pandoc + xelatex, auditoria |
-| Comunidade | raiz e `.github/` | adicionar o arquivo | commit simples |
+| Code | `src/pyglenn/` | Keep type hints and tests up to date | pytest, Ruff, mypy, Sphinx, build |
+| Data | `src/pyglenn/data/thermo.inp` | Rebuild the database in two steps | Rebuild checks, `validate_database`, pytest |
+| Schema | `builder.py` and `database.py` | Make migrations idempotent, update `validate_database` and document the changes | Rebuild and repopulate the database, pytest, Sphinx |
+| Dependencies | `pyproject.toml`, `conda.recipe/meta.yaml` | Keep both files in sync | Build, pytest |
+| Python support | `pyproject.toml`, CI, documentation | Update `requires-python`, classifiers, the CI matrix and Ruff’s `target-version` | All CI jobs pass |
+| Documentation | `docs/source/`, `examples/` | Maintain notebook sources in `examples/`, apply `avoid-ai-writing` and include a permalink in the blog post | Sphinx with `-W`, writing audit |
+| CI | `.github/workflows/` | Validate the YAML and check workflow triggers | Manual review |
+| Zenodo paper (major changes only) | `docs/paper_zenodo/` | Update `paper_zenodo.md`, apply `avoid-ai-writing` and regenerate the PDF | Pandoc, XeLaTeX, writing audit |
+| Community files | Repository root and `.github/` | Add the file | Commit separately |
 
-## Pipeline completo (sempre)
+## Checks for every release
 
-```bash
+```powershell
 .venv\Scripts\python.exe -m pytest -q
 .venv\Scripts\python.exe -m ruff check src tests
 .venv\Scripts\python.exe -m ruff format --check src tests
@@ -28,20 +28,21 @@ Preparar a candidata em `release/vX.Y.Z`. A revisão precede o merge em
 .venv\Scripts\python.exe -m build --no-isolation
 ```
 
-## Rebuild do banco (somente para dados ou schema)
+## Database rebuild for data or schema changes
 
-```bash
+```powershell
 .venv\Scripts\python.exe scripts\rebuild_database.py
 .venv\Scripts\python.exe scripts\populate_uncertainty.py
 ```
 
-Conferir 2.035 espécies, 3.795 intervalos e 3.795 conjuntos de coeficientes.
-O segundo passo restaura 40 faixas Shomate e 2.035 resumos históricos
-(18 `nist-janaf` e 2.017 `extrapolated`). Esses resumos não fornecem
-covariâncias.
+Verify that the database contains 2,035 species, 3,795 temperature intervals
+and 3,795 coefficient sets. The second step restores 40 Shomate ranges and
+2,035 legacy summaries (18 `nist-janaf` and 2,017 `extrapolated`).
+These summaries contain no covariance data.
 
-Com Cantera e mpmath disponíveis, executar as verificações a partir da
-raiz e repetir na instalação isolada do wheel.
+With Cantera and mpmath installed, run the following checks from the
+repository root. Repeat them in an isolated environment with the wheel
+installed.
 
 ```bash
 python docs/audit/audit_code.py --release
@@ -49,65 +50,68 @@ python docs/audit/audit_code.py --gibbs
 python docs/audit/audit_code.py --refit
 ```
 
-## Verificação adicional da candidata 0.6.0
+## Additional checks for the 0.6.0 release candidate
 
-- [ ] Registrar revisão, ambientes e fontes. Rodar a suíte em Python
-  3.10–3.14 no Linux e repetir os testes com o wheel instalado fora do
-  checkout nessas versões no Linux e em 3.14 no Windows e no macOS,
-  confirmando o caminho do módulo importado. Conferir sdist, wheel,
-  `py.typed`, dados e CLI. Verificar instalação básica apenas com NumPy.
-- [x] Comparar a reconstrução da CLI com a do script por espécie, intervalo
-  e coeficientes. Repetir importação, testar reversão e verificar metadados,
-  chaves estrangeiras, registros repetidos e leitura pelo consumidor Julia.
-  As contagens abaixo são a referência 0.5.3. Investigar qualquer mudança
-  antes de atualizar as contagens esperadas.
-- [x] Registrar resultados dos três níveis de verificação por versão e
-  domínio em `docs/source/validation.rst`. Distinguir comparação de arquivos
-  CEA de execução do avaliador. Conferir referências, junções, discrepâncias
-  por temperatura, tolerâncias calibradas e UQ-1 contra Monte Carlo.
-- [ ] Antes do merge, confirmar que o manuscrito JOSS e seu gerador de
-  figuras estão restritos ao branch `paper_JOSS`. A revisão dos artigos
-  segue em tarefa independente. A candidata não autoriza submissão.
+- [ ] Record the revision, environments and data sources. Run the test suite
+  on Linux with Python 3.10 through 3.14. Install the wheel and repeat the
+  tests outside the checkout on Linux with those versions and on Windows
+  and macOS with Python 3.14. Confirm the path of the imported module.
+  Check the source distribution, wheel, `py.typed` marker, data files and
+  CLI. Test a minimal installation with NumPy as the only dependency.
+- [x] Compare the species, intervals and coefficients in the databases
+  rebuilt by the CLI and the script. Repeat the import and test rollback.
+  Check metadata, foreign keys, duplicate records and compatibility with
+  the Julia reader. Use the counts below as the 0.5.3 baseline. Investigate
+  any differences before updating the expected counts.
+- [x] Record the results of all three verification levels by version and
+  domain in `docs/source/validation.rst`. Report CEA file comparisons
+  separately from evaluator runs. Check reference values, interval joins,
+  temperature-specific discrepancies and calibrated tolerances. Compare
+  UQ-1 results with Monte Carlo estimates.
+- [ ] Before merging, confirm that the JOSS manuscript and its figure
+  generator remain confined to the `paper_JOSS` branch. Review the papers
+  separately. Preparing the release candidate does not authorize submission.
 
-A candidata foi preparada em `release/v0.6.0`. A comparação com a base
-anterior excluiu os horários de criação e atualização. Somente o campo
-`h_298_to_0` mudou nas tabelas anteriores. A extensão preserva 2.085
-registros originais, 423 pares candidatos e 40 faixas Shomate.
-O leitor Glenn.jl foi verificado com O2, Cr(cr), TiN(L) e Fe(a).
-Conferir a matriz Python completa na CI antes da publicação.
+We prepared the candidate on `release/v0.6.0`. The comparison with the
+previous database excluded creation and update timestamps. Only `h_298_to_0`
+changed in the existing tables. The extension preserves 2,085 original
+records, 423 candidate pairs and 40 Shomate ranges. We tested the Glenn.jl
+reader with O2, Cr(cr), TiN(L) and Fe(a). Check the full Python matrix in
+CI before publishing.
 
-## Procedimento de release
+## Release procedure
 
-1. Confirmar o branch da candidata com `git branch --show-current`.
-2. Bump de versão em `src/pyglenn/__init__.py`, `conda.recipe/meta.yaml` e no
-   badge do `docs/cheat_sheet/cheat_sheet.md`.
-3. Atualizar `CHANGELOG.md` na ordem Added, Changed, Deprecated, Removed,
-   Fixed, Security.
-4. Marcar itens concluídos em `docs/FUTURE_IMPROVEMENTS.md`, quando houver.
-5. Rodar o pipeline completo (e o rebuild do banco, se aplicável).
-6. Após a revisão, integrar em `main`, repetir os testes e, com aprovação,
-   criar a tag anotada no commit verificado com `git tag -a vX.Y.Z -m "..."`.
-7. Fazer push do branch e da tag.
-8. Conferir o Trusted Publisher no PyPI para `ProfLeao/pyglenn`, workflow
-   `publish-pypi.yml` e ambiente `pypi`. No GitHub, restringir esse ambiente
-   às tags de release e proteger a criação e alteração dessas tags.
-9. Publicar a GitHub Release estável para a tag `vX.Y.Z`. Pré-releases não
-   iniciam o build. O workflow verifica se o commit pertence ao histórico
-   de `main` e se a versão dos dois pacotes coincide com a tag.
-10. Conferir no PyPI o wheel, o pacote fonte e os respectivos atestados.
-    Se houver conflito ou envio parcial, comparar os hashes SHA-256 com
-    os do artefato original da execução antes de tentar novo envio.
+1. Confirm the candidate branch with `git branch --show-current`.
+2. Update the version in `src/pyglenn/__init__.py`, `conda.recipe/meta.yaml`
+   and the badge in `docs/cheat_sheet/cheat_sheet.md`.
+3. Update `CHANGELOG.md` using the following section order. Start with Added,
+   then use Changed, Deprecated, Removed, Fixed and Security.
+4. Mark completed items in `docs/FUTURE_IMPROVEMENTS.md` where applicable.
+5. Run all release checks. Rebuild the database if the data or schema changed.
+6. After review, merge into `main` and rerun the tests. Once approved,
+   create an annotated tag on the verified commit with `git tag -a vX.Y.Z -m "..."`.
+7. Push the branch and the tag.
+8. Verify that the PyPI Trusted Publisher specifies `ProfLeao/pyglenn`,
+   the `publish-pypi.yml` workflow and the `pypi` environment. On GitHub,
+   restrict that environment to release tags and protect those tags against
+   unauthorized creation or modification.
+9. Publish a stable GitHub Release for `vX.Y.Z`. Prereleases do not trigger
+   the build. The workflow checks that the commit belongs to the history
+   of `main` and that both package versions match the tag.
+10. Check the wheel, source distribution and their attestations on PyPI.
+    If an upload conflicts with an existing file or succeeds only in part,
+    compare the SHA-256 hashes with those of the original workflow artifact
+    before retrying.
 
-## Atenções
+## Maintenance rules
 
-- Nunca edite `thermo.db` à mão; use o rebuild em duas etapas.
-- Nunca faça force-push de uma tag que já foi publicada no PyPI.
-- Edite os notebooks em `examples/`, nunca as cópias de
-  `docs/source/examples/` (geradas no build).
-- Textos seguem a skill `avoid-ai-writing`: sem travessões, sem negrito
-  inline e sem caixas ASCII em prosa.
-- O PDF do paper é gerado com `pandoc` e `xelatex` a partir do manuscrito correspondente.
-- Atualize o paper do Zenodo (e o PDF) apenas quando a versão trouxer
-  mudanças estruturais ou científicas relevantes: nova API, novo dataset ou
-  novo método. Correções pontuais e ajustes de documentação não exigem nova
-  atualização do paper.
+- Never edit `thermo.db` by hand. Use the two-step rebuild.
+- Never force-push a tag after publishing the corresponding release on PyPI.
+- Edit notebooks in `examples/`. The build generates the copies in
+  `docs/source/examples/`.
+- Follow the `avoid-ai-writing` skill for prose. Avoid em dashes, inline
+  bold text and ASCII boxes.
+- Generate the paper PDF from its manuscript with `pandoc` and `xelatex`.
+- Update the Zenodo manuscript and PDF only for substantial structural or
+  scientific changes, such as a new API, dataset or method. Minor fixes
+  and documentation edits require no revision to the paper.
