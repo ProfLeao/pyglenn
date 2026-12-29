@@ -63,7 +63,7 @@ The pilot study compared four partitions for each of seven compositions. Of the 
 
 ![Molar heat capacity in pyglenn 0.6.0. (a) The colors distinguish the two nitrogen polynomials. (b) Ratio of the absolute error in the mixture fit to the tolerance, defined as 0.01 J/(mol K) plus 0.001 times the absolute reference value of $C_p$. Above the dashed line, the error exceeds the tolerance. (c) Difference in $C_p$ for methane (NASA-9 minus Shomate) from 300 to 6,000 K in 10 K increments.](figures/figure1.png){#fig:pilot}
 
-Four [Jupyter notebooks](https://github.com/ProfLeao/pyglenn/tree/v0.6.0/examples) illustrate how to calculate thermochemical properties of individual species and mixtures, compare the energy required to heat different fuels and fit NASA-9 polynomials to heat capacity data.
+Seven [Jupyter notebooks](https://github.com/ProfLeao/pyglenn/tree/3bd99ce48a82a503618cdf4ebbc0209eabcc4499/examples) show how to calculate thermochemical properties of individual species and mixtures, compare the energy required to heat different fuels, fit NASA-9 polynomials and propagate uncertainty in the coefficients. The final two examples show how to rebuild and validate the SQLite database and query it from the command line.
 
 # Verification and limits
 
