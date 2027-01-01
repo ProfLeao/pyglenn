@@ -3,8 +3,12 @@ pyglenn thermochemical property calculator
 ==============================================
 
 pyglenn computes :math:`C_p(T)`, :math:`H^\circ(T)`, and :math:`S^\circ(T)`
-from NASA polynomial coefficients stored in a SQLite database, converted from
+from NASA-9 polynomial coefficients stored in a SQLite database, converted from
 FORTRAN ``thermo.inp`` files.
+
+Version 0.6.1 changes how the normal sampler transforms seeded draws.
+See the :ref:`0.6.1 release notes <pyglenn-0.6.1>` and the
+:doc:`oxygen example <examples/05_uncertainty_analysis>`.
 
 .. toctree::
    :maxdepth: 2
@@ -75,7 +79,9 @@ Citing
 
 Cite the archive corresponding to the version used. Include the Git
 commit for an unreleased checkout and identify any custom dataset.
-The entry below describes the July 2026 archive and predates 0.6.0.
+The `Zenodo collection <https://doi.org/10.5281/zenodo.21324585>`_
+lists editions of the paper. Report the installed package version
+separately. The entry below describes the July 2026 archive.
 
 .. code-block:: bibtex
 

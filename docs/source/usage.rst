@@ -152,6 +152,32 @@ replicate estimates. Its standard error is their sample standard
 deviation divided by the square root of the replicate count.
 Quantiles require retaining draws. Moments alone use incremental batches.
 
+Repeating a normal simulation in 0.6.1
+--------------------------------------
+
+Let :math:`D` contain the coefficient standard deviations and let
+:math:`C=Q\Lambda Q^\mathsf{T}` be the correlation matrix. For independent
+standard normal draws :math:`z`, the built-in sampler generates deviations
+
+.. math::
+
+   \delta a = D Q \Lambda^{1/2} Q^\mathsf{T} z.
+
+The principal square root cancels eigenvector sign changes and rotations
+within a repeated eigenspace up to floating-point error. Version 0.6.0
+omitted the final rotation. Reusing its seed can change individual draws
+and estimates while preserving the target covariance. Custom samplers
+still determine their own transformation.
+
+For a repeatable comparison, record the pyglenn and NumPy versions,
+numerical libraries, active interval, covariance, distribution and full
+``MonteCarloConfig``. Use a fixed budget when comparing sampling methods.
+Allow for numerical differences between platforms. See the
+:doc:`oxygen example <examples/05_uncertainty_analysis>`.
+
+Stopping criteria
+-----------------
+
 With no targets, convergence is ``None`` and the budget is fixed.
 Otherwise, after the minimum sample count, every requested estimator
 (mean, variance, std or e.g. q0.5) must meet the standard error limit

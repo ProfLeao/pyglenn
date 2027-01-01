@@ -25,7 +25,15 @@ Author: Dr. Reginaldo G. Leão Jr., [prof.reginaldo.leao@gmail.com](mailto:prof.
 - Command-line interface
 - 2,035 species, 3,795 temperature intervals
 
-## Migrating to 0.6.0
+## Repeating a simulation in 0.6.1
+
+The normal sampler now uses the principal square root of the coefficient
+correlation matrix. A seed from 0.6.0 can produce different samples in
+0.6.1. The target covariance and public API are unchanged. Record the
+software versions, coefficient model and full sampling configuration
+when reporting results. See the [oxygen example](examples/05_uncertainty_analysis.ipynb).
+
+## Migrating from 0.5.x to 0.6.x
 
 Use `fit_nasa9` or `fit_nasa9_multi` with an explicit mode. Absolute fits need
 both enthalpy and entropy anchors. The old names remain aliases in 0.6.x.
@@ -173,7 +181,9 @@ connection. Missing or unusable metadata triggers the `R_UNIVERSAL` fallback.
 Record the installed version and the DOI of the archive used for the
 calculation. For an unreleased checkout, include the Git commit and the
 source of any custom database. The following BibTeX entry identifies the
-July 2026 archive. The 0.6.0 candidate has no assigned DOI in this checkout.
+July 2026 archive. The [Zenodo collection](https://doi.org/10.5281/zenodo.21324585)
+lists the archived editions of the paper. For the 0.6.1 calculation,
+record the package version separately from the paper DOI.
 
 ```bibtex
 @software{goncalves_leao_junior_2026_21324586,

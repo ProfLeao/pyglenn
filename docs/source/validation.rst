@@ -74,8 +74,8 @@ The 3000 K split is descriptive. It imposes no package limit.
 
 .. _WebBook methane table: https://webbook.nist.gov/cgi/cbook.cgi?ID=C74828&Mask=1&Units=SI
 
-Seeded sampling after 0.6.0
----------------------------
+Seeded normal sampling in 0.6.1
+================================
 
 The original report for O2 at 1000 K quoted a 0.49% bound for the
 relative differences between sampled and analytical standard deviations.
@@ -85,7 +85,7 @@ Different orthonormal bases for that eigenspace can give different samples
 from the same random numbers. The original numerical environment was
 not recorded in enough detail to attribute the historical difference.
 
-The revised normal sampler uses the principal square root of the
+The 0.6.1 normal sampler uses the principal square root of the
 correlation matrix before restoring the coefficient scales. With seed
 20261222 and four replicates of 25,000 draws, the relative differences
 in Cp, H and S order were −0.012026%, +0.097174% and +0.319404%.

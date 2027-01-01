@@ -131,6 +131,18 @@ These requirements supplement D1–D5. See the
   diagnostics. Flag adaptive exhaustion without convergence. Distinguish
   sampling error from propagated uncertainty.
 
+## Seeded normal sampling in 0.6.1
+
+For fixed coefficient scales, the built-in normal sampler uses the principal
+square root of the correlation matrix. Regression tests rotate the basis of
+a repeated eigenspace and reverse an eigenvector sign. Both transformations
+must preserve the factor and seeded estimates within numerical tolerance.
+Singular positive semidefinite models remain valid.
+
+The change preserves the target joint distribution. Seeds from 0.6.0 may
+give different draws. Exact bitwise agreement across numerical backends or
+versions is outside the contract. A custom sampler controls its own draws.
+
 ## Versioning
 
 - Pre-1.0: a return-type change is breaking → minor bump: `0.1.13 → 0.2.0`.
