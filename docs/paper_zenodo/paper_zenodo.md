@@ -2,10 +2,10 @@
 title: "pyglenn: A Python Toolkit for Thermochemical Properties Calculation from NASA Polynomials"
 author: "Dr. Reginaldo G. Leão Jr."
 date: "January 2027"
-software-version: "0.6.0"
+software-version: "0.6.1"
 keywords: [pyglenn, NASA-9, thermochemistry, heat capacity, phase transitions, uncertainty propagation]
 abstract: >
-  pyglenn evaluates standard molar heat capacity, enthalpy and entropy
+  pyglenn 0.6.1 evaluates standard molar heat capacity, enthalpy and entropy
   from NASA-9 coefficients. Its SQLite catalog links 3,795 temperature
   intervals for 2,035 species to the original NASA Glenn records.
   We verified all coefficient vectors, temperature limits and enthalpy
@@ -16,9 +16,10 @@ abstract: >
   methane at 6000 K, the NASA-9 heat capacity exceeded the Shomate
   value by 39.808 J/(mol K). We also examined the effect of removing
   temperature boundaries from mixture fits and tested covariance
-  propagation with synthetic coefficient errors. A revision to the
-  normal sampler after 0.6.0 gave the same relative deviations to six
-  decimal places in percentage units across six numerical configurations.
+  propagation with synthetic coefficient errors. With the new normal sampler,
+  the relative deviations of the sampled standard deviations agreed
+  to six decimal places when expressed as percentages across six
+  numerical configurations.
 ---
 
 # 1. Introduction
@@ -31,7 +32,7 @@ successive temperature intervals [1, 2]. Reproducing a tabulated value
 requires the coefficients for the appropriate phase and interval, together
 with the gas constant used to scale the original data.
 
-pyglenn 0.6.0 converts the fixed-width records in `thermo.inp` into a SQLite
+pyglenn converts the fixed-width records in `thermo.inp` into a SQLite
 catalog. A user can trace an interval back to its source record, evaluate
 a pure species or a mixture of specified composition, and fit NASA-9
 coefficients to tabulated heat capacities. The caller supplies the
@@ -127,7 +128,7 @@ interval then occupies three records, as shown in Table 2.
 
 The reader accepts Fortran exponents such as `1.234567890D+05`.
 In record 3, columns 1 through 11 and 12 through 22 give the lower and
-upper temperature limits. Version 0.6.0 corrects the extraction of the
+upper temperature limits. Version 0.6.0 corrected the extraction of the
 enthalpy offset $H^\circ(298.15\,\mathrm{K})-H^\circ(0\,\mathrm{K})$
 from columns 66 through 80. The catalog stores this quantity in
 `h_298_to_0`. It is distinct from the integration constant $b_1$ in
@@ -158,7 +159,7 @@ source file.
 | `coefficient_covariances` | Optional covariance matrices by source interval |
 | `species_uncertainty` | Legacy summaries by species |
 
-: SQLite tables distributed with pyglenn 0.6.0.
+: SQLite catalog shared by pyglenn 0.6.0 and 0.6.1.
 
 A species name can occur in more than one source block. Keeping the
 2,085 blocks separately allows the reader to recover the provenance
@@ -327,8 +328,8 @@ pyglenn validate -d example.db
 pyglenn query -d example.db -s C2H5OH
 ```
 
-Check the validation report for `Valid: True`. In version 0.6.0 a failed
-validation can still return a zero exit status. The query matches both
+Check the validation report for `Valid: True`. A failed validation can
+still return a zero exit status. The query matches both
 gaseous and liquid ethanol and prints properties for the first match.
 The heading identifies gaseous ethanol in this example.
 
@@ -341,8 +342,12 @@ uses a synthetic covariance matrix for oxygen at 800 K.
 
 ## 6.1 Source records and numerical evaluation
 
-We ran `docs/audit/audit_code.py` at revision `dd770ce` of pyglenn 0.6.0
-on Windows with Python 3.12.10, NumPy 2.5.1, mpmath 1.4.1 [5] and Cantera 3.2.0 [6].
+We ran `docs/audit/audit_code.py` on Windows with Python 3.12.10,
+NumPy 2.5.1, mpmath 1.4.1 [5] and Cantera 3.2.0 [6]. Revision
+`dd770ce` provided the 0.6.0 baseline. Repeating the `--release` audit
+with the 0.6.1 sampler at revision `3360a87` reproduced the numerical
+and Shomate comparisons in Sections 6.1 and 6.2. Section 6.5 reports
+the changes in the Monte Carlo estimates.
 The `--release` audit traced all 3,795 catalog intervals to the corresponding
 lines of the CEA input file. Both temperature bounds, the enthalpy offset
 and all nine coefficients matched in every interval. This comparison
@@ -465,7 +470,7 @@ record does not establish the cause of that particular difference.
 
 Let $D$ contain the coefficient standard deviations on its diagonal
 and write the correlation matrix as $C=Q\Lambda Q^\mathsf{T}$.
-The original sampler used $F_0=DQ\Lambda^{1/2}$ to transform standard
+The 0.6.0 sampler used $F_0=DQ\Lambda^{1/2}$ to transform standard
 normal vectors. In this example $C$ has eigenvalues 5 and 0.5, the
 latter with multiplicity eight. Rotating the eigenvectors in that
 subspace changes the mapping of a finite set of draws. Holding all
@@ -473,7 +478,7 @@ subspace changes the mapping of a finite set of draws. Holding all
 the Prescott kernel of OpenBLAS for the Haswell factor changed the
 maximum relative deviation from 0.519% to 0.435%.
 
-The revised implementation uses the principal square root of $C$ before
+The 0.6.1 sampler uses the principal square root of $C$ before
 restoring the coefficient scales. For a standard normal vector $z$,
 the coefficient perturbation is
 
@@ -488,7 +493,7 @@ cancel in equation (8) in exact arithmetic. Both factors give the same
 normal distribution. Their finite samples can differ for a given seed.
 
 With seed 20261222 and four independent replicates of 25,000 draws,
-the revised sampler gave signed relative deviations of $-0.012026$%,
+the 0.6.1 sampler gave signed relative deviations of $-0.012026$%,
 $+0.097174$% and $+0.319404$% for the standard deviations of heat
 capacity, enthalpy and entropy, respectively. The corresponding Monte
 Carlo standard errors were 0.122%, 0.207% and 0.214% of the analytical
@@ -518,6 +523,11 @@ would require additional inputs.
 
 # 8. Conclusions
 
+For the correlated oxygen model, the 0.6.1 sampler removed the dependence
+of seeded draws on the choice of eigenvectors within a repeated eigenspace.
+The analytical covariance remains unchanged. Reusing a seed from 0.6.0
+can therefore give different samples while preserving the target distribution.
+
 The source audit recovered every coefficient vector and interval bound
 from the Glenn file. With the same inputs, pyglenn and Cantera agreed
 to within $9.00\times10^{-6}$ J/mol in enthalpy across the sampled
@@ -533,11 +543,11 @@ breakpoints requires a fresh check over the intended temperature range.
 
 ## Software and data availability
 
-The [audited revision](https://github.com/ProfLeao/pyglenn/tree/dd770cef6bf9241dc5a3fd9c4ce011e9db8157ea)
-contains the source records, SQLite catalog and Shomate transcription.
-For the revised calculation in Section 6.5, use the post-0.6.0 source
-with Git blob IDs `88f6146e7cd5` for `models.py` and `62262772789e` for
-`audit_code.py`. Run the following commands from the repository root.
+The [0.6.1 sampler revision](https://github.com/ProfLeao/pyglenn/tree/3360a8795a252fc6e9fd74be840a1781821f2c83)
+contains the corrected implementation, the source records, the SQLite
+catalog and the Shomate transcription. The [0.6.0 baseline](https://github.com/ProfLeao/pyglenn/tree/dd770cef6bf9241dc5a3fd9c4ce011e9db8157ea)
+retains the earlier sampling method. Run the following commands from
+the repository root with the corresponding checkout on the Python path.
 
 ```bash
 python docs/audit/audit_code.py --release
