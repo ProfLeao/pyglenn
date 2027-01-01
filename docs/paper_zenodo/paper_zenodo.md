@@ -16,8 +16,9 @@ abstract: >
   methane at 6000 K, the NASA-9 heat capacity exceeded the Shomate
   value by 39.808 J/(mol K). We also examined the effect of removing
   temperature boundaries from mixture fits and tested covariance
-  propagation with synthetic coefficient errors. The catalog supplies
-  no coefficient covariance matrices.
+  propagation with synthetic coefficient errors. A revision to the
+  normal sampler after 0.6.0 gave the same relative deviations to six
+  decimal places in percentage units across six numerical configurations.
 ---
 
 # 1. Introduction
@@ -456,19 +457,49 @@ $v=(100,1,0.01,10^{-5},10^{-8},10^{-11},10^{-14},10,0.01)^\mathsf{T}$
 in the corresponding coefficient units. This correlated model differs
 from the independent errors used at 800 K in notebook 05.
 
-Four independent replicates of 25,000 draws each used seed 20261222.
-Relative to equation (6), the Monte Carlo standard deviations were
-lower by 0.431% for heat capacity, 0.519% for enthalpy and 0.376% for
-entropy. The corresponding standard errors of the estimates, divided
-by the analytical standard deviations, were 0.233%, 0.251% and 0.201%.
-Each mean differed from its analytical value by less than 0.007
-propagated standard deviations.
+The [0.6.0 report](https://github.com/ProfLeao/pyglenn/blob/dd770cef6bf9241dc5a3fd9c4ce011e9db8157ea/docs/source/validation.rst)
+placed the relative differences between sampled and analytical standard
+deviations within 0.49%. Repeating the original algorithm in the environment
+of Section 6.1 gave a maximum of 0.519% for enthalpy. The historical
+record does not establish the cause of that particular difference.
 
-The [release report](https://github.com/ProfLeao/pyglenn/blob/dd770cef6bf9241dc5a3fd9c4ce011e9db8157ea/docs/source/validation.rst) recorded a maximum deviation of 0.49%.
-Repeating the simulation in the environment specified in Section 6.1
-gave the same maximum of 0.519%. The reason for the difference from
-the earlier report remains unresolved. Estimating the uncertainty
-of the original oxygen fit would require covariance data from that fit.
+Let $D$ contain the coefficient standard deviations on its diagonal
+and write the correlation matrix as $C=Q\Lambda Q^\mathsf{T}$.
+The original sampler used $F_0=DQ\Lambda^{1/2}$ to transform standard
+normal vectors. In this example $C$ has eigenvalues 5 and 0.5, the
+latter with multiplicity eight. Rotating the eigenvectors in that
+subspace changes the mapping of a finite set of draws. Holding all
+100,000 standard normal vectors fixed and substituting the factor from
+the Prescott kernel of OpenBLAS for the Haswell factor changed the
+maximum relative deviation from 0.519% to 0.435%.
+
+The revised implementation uses the principal square root of $C$ before
+restoring the coefficient scales. For a standard normal vector $z$,
+the coefficient perturbation is
+
+$$
+\delta a = Fz, \qquad F=DQ\Lambda^{1/2}Q^\mathsf{T},
+\qquad FF^\mathsf{T}=\Sigma_a.
+\tag{8}
+$$
+
+Eigenvector signs and orthogonal rotations within a repeated eigenspace
+cancel in equation (8) in exact arithmetic. Both factors give the same
+normal distribution. Their finite samples can differ for a given seed.
+
+With seed 20261222 and four independent replicates of 25,000 draws,
+the revised sampler gave signed relative deviations of $-0.012026$%,
+$+0.097174$% and $+0.319404$% for the standard deviations of heat
+capacity, enthalpy and entropy, respectively. The corresponding Monte
+Carlo standard errors were 0.122%, 0.207% and 0.214% of the analytical
+standard deviations. Each sample mean lay within 0.004 propagated
+standard deviations of its analytical value.
+
+All three percentages for the signed deviations agreed to six decimal
+places on Windows (NumPy 2.5.1 with the Haswell and Prescott kernels)
+and Ubuntu 24.04 (NumPy 1.26.4, 2.3.5, 2.4.6 and 2.5.1). The factors
+still differed at floating-point precision. The smaller maximum in this
+trial does not imply a general reduction in sampling error.
 
 # 7. Limitations
 
@@ -504,7 +535,9 @@ breakpoints requires a fresh check over the intended temperature range.
 
 The [audited revision](https://github.com/ProfLeao/pyglenn/tree/dd770cef6bf9241dc5a3fd9c4ce011e9db8157ea)
 contains the source records, SQLite catalog and Shomate transcription.
-Run these commands from the repository root to reproduce the analyses.
+For the revised calculation in Section 6.5, use the post-0.6.0 source
+with Git blob IDs `88f6146e7cd5` for `models.py` and `62262772789e` for
+`audit_code.py`. Run the following commands from the repository root.
 
 ```bash
 python docs/audit/audit_code.py --release
