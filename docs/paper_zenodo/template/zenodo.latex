@@ -1,0 +1,64 @@
+% Adapted from the Computability example by Kenneth Rogers and Oliver Parton.
+% Source, CC BY 4.0 attribution and changes in README.md.
+\documentclass[10pt,twoside]{article}
+\usepackage[paperwidth=210mm,paperheight=280mm,hmargin=20mm,top=26mm,bottom=23mm,headheight=14pt,headsep=10pt]{geometry}
+\usepackage{fontspec,amsmath,amssymb}
+\setmainfont{TeX Gyre Termes}
+\setsansfont{TeX Gyre Heros}[Scale=MatchLowercase]
+\setmonofont{Latin Modern Mono}[Scale=0.9]
+\usepackage{titlesec,fancyhdr,xcolor,fvextra}
+$common.latex()$
+\usepackage{needspace}
+\AtBeginEnvironment{longtable}{\Needspace{18\baselineskip}}
+\usepackage{hyperref,bookmark}
+\hypersetup{hidelinks,pdftitle={$title-meta$},pdfauthor={$author-meta$}}
+\setcounter{secnumdepth}{-1}
+\setlength{\parindent}{1em}
+\setlength{\parskip}{0pt}
+\setlength{\emergencystretch}{3em}
+\raggedbottom
+\clubpenalty=9000
+\widowpenalty=9000
+\titleformat{\section}{\sffamily\bfseries\large}{}{0pt}{}
+\titleformat{\subsection}{\sffamily\bfseries}{}{0pt}{}
+\titleformat{\subsubsection}{\sffamily\bfseries\small}{}{0pt}{}
+\RecustomVerbatimEnvironment{verbatim}{Verbatim}{fontsize=\small,breaklines=true}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[LE,RO]{\small\thepage}
+\fancyhead[LO,RE]{\small\itshape $running-title$}
+\renewcommand{\headrulewidth}{0.7pt}
+\fancypagestyle{opening}{\fancyhf{}
+  \fancyhead[L]{\sffamily\small\itshape $article-type$}}
+$for(header-includes)$
+$header-includes$
+$endfor$
+\begin{document}
+\thispagestyle{opening}
+\vspace*{6mm}
+\begin{flushleft}
+\sffamily
+\begin{minipage}[t]{0.76\linewidth}
+\raggedright\fontsize{17}{20}\selectfont\bfseries $title$
+\end{minipage}\hfill
+\begin{minipage}[t]{0.22\linewidth}
+\raggedleft\footnotesize
+$date$\par
+$if(software-version)$pyglenn $software-version$\par$endif$
+$if(doi)$\href{https://doi.org/$doi$}{doi:\,$doi$}\par$endif$
+\end{minipage}
+\par\vspace{1.4em}
+{\large\bfseries $for(author)$$author$$sep$, $endfor$\par}
+$if(affiliation)$ {\small $affiliation$\par}$endif$
+$if(email)$ {\small\href{mailto:$email$}{$email$}\par}$endif$
+\end{flushleft}
+\vspace{1.4em}
+\begingroup\sffamily\small\setlength{\parindent}{0pt}
+$if(abstract)$\textbf{Abstract}\par
+$abstract$\par$endif$
+$if(keywords)$\medskip\textbf{Keywords}\par
+$for(keywords)$$keywords$$sep$, $endfor$\par$endif$
+\endgroup
+\vspace{1em}
+$body$
+\end{document}
