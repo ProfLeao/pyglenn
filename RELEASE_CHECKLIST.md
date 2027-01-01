@@ -50,14 +50,29 @@ python docs/audit/audit_code.py --gibbs
 python docs/audit/audit_code.py --refit
 ```
 
-## Additional checks for the 0.6.0 release candidate
+## Checks for 0.6.1
 
+- [ ] Compare the installed version, Conda recipe, changelog and quick
+  reference. Regenerate both PDFs after editing their sources.
+- [ ] Run the full pipeline and execute all seven notebooks in fresh
+  kernels with `-D nb_execution_mode=force` on the Sphinx command.
+- [ ] Run the covariance regression with the rotated eigenbasis. Compare
+  the oxygen example at 1000 K with `--release`, including the sign of
+  each deviation. Record NumPy and BLAS versions, seed and sample budget.
+- [ ] Check that the wheel contains the same catalog and input data as
+  v0.6.0. Review the changelog note about seeded samples before tagging.
 - [ ] Record the revision, environments and data sources. Run the test suite
   on Linux with Python 3.10 through 3.14. Install the wheel and repeat the
   tests outside the checkout on Linux with those versions and on Windows
   and macOS with Python 3.14. Confirm the path of the imported module.
   Check the source distribution, wheel, `py.typed` marker, data files and
   CLI. Test a minimal installation with NumPy as the only dependency.
+- [ ] Before merging, confirm that the JOSS manuscript and its figure
+  generator remain confined to the `paper_JOSS` branch. Review the papers
+  separately. Preparing the release candidate does not authorize submission.
+
+## Historical checks for 0.6.0
+
 - [x] Compare the species, intervals and coefficients in the databases
   rebuilt by the CLI and the script. Repeat the import and test rollback.
   Check metadata, foreign keys, duplicate records and compatibility with
@@ -68,9 +83,6 @@ python docs/audit/audit_code.py --refit
   separately from evaluator runs. Check reference values, interval joins,
   temperature-specific discrepancies and calibrated tolerances. Compare
   UQ-1 results with Monte Carlo estimates.
-- [ ] Before merging, confirm that the JOSS manuscript and its figure
-  generator remain confined to the `paper_JOSS` branch. Review the papers
-  separately. Preparing the release candidate does not authorize submission.
 
 We prepared the candidate on `release/v0.6.0`. The comparison with the
 previous database excluded creation and update timestamps. Only `h_298_to_0`
@@ -83,7 +95,7 @@ CI before publishing.
 
 1. Confirm the candidate branch with `git branch --show-current`.
 2. Update the version in `src/pyglenn/__init__.py`, `conda.recipe/meta.yaml`
-   and the badge in `docs/cheat_sheet/cheat_sheet.md`.
+   and the heading in `docs/cheat_sheet/cheat_sheet.md`.
 3. Update `CHANGELOG.md` using the following section order. Start with Added,
    then use Changed, Deprecated, Removed, Fixed and Security.
 4. Mark completed items in `docs/FUTURE_IMPROVEMENTS.md` where applicable.
