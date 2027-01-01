@@ -5,6 +5,14 @@ All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the versioning follows [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- Normal Monte Carlo sampling now uses the principal square root of the
+  correlation matrix. Seeded samples can differ from 0.6.0, but eigenvector
+  signs and rotations within repeated eigenspaces cancel up to roundoff.
+
 ## [0.6.0] - 2026-12-22
 
 ### Added

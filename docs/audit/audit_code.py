@@ -572,9 +572,11 @@ def release_audit():
         uq = calc.uncertainty(sid,1000,model=model,
                               monte_carlo=MonteCarloConfig(20261222,25000))
         estimates = dict(uq.monte_carlo.estimates)
+        errors = dict(uq.monte_carlo.standard_errors)
         return dict(version=__version__,cantera=ct.__version__,mpmath=mp.__version__,
                     intervals=len(rows),identity_max=identities.tolist(),max_abs=peaks.tolist(),
                     shomate=bands,mc_std_relative=(np.array(estimates['std'])/uq.std-1).tolist(),
+                    mc_std_se_relative=(np.array(errors['std'])/uq.std).tolist(),
                     mc_mean_in_std=((np.array(estimates['mean'])-uq.mean)/uq.std).tolist())
 
 

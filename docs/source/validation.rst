@@ -74,10 +74,26 @@ The 3000 K split is descriptive. It imposes no package limit.
 
 .. _WebBook methane table: https://webbook.nist.gov/cgi/cbook.cgi?ID=C74828&Mask=1&Units=SI
 
-For O2 at 1000 K, a synthetic correlated normal model with four independent
-replicates of 25000 draws (seed 20261222) gave standard deviations within
-0.49 percent of analytical values. Mean errors were below 0.007 propagated
-standard deviations. This checks the algorithm only.
+Seeded sampling after 0.6.0
+---------------------------
+
+The original report for O2 at 1000 K quoted a 0.49% bound for the
+relative differences between sampled and analytical standard deviations.
+Repeating the original algorithm on Windows with NumPy 2.5.1 gave a
+maximum of 0.519%. The correlation matrix has an eightfold eigenvalue.
+Different orthonormal bases for that eigenspace can give different samples
+from the same random numbers. The original numerical environment was
+not recorded in enough detail to attribute the historical difference.
+
+The revised normal sampler uses the principal square root of the
+correlation matrix before restoring the coefficient scales. With seed
+20261222 and four replicates of 25,000 draws, the relative differences
+in Cp, H and S order were −0.012026%, +0.097174% and +0.319404%.
+The corresponding Monte Carlo standard errors divided by the analytical
+standard deviations were 0.122%, 0.207% and 0.214%.
+The release audit reports both quantities as fractions in
+``mc_std_relative`` and ``mc_std_se_relative``. This synthetic example tests
+propagation. It supplies no experimental uncertainty for oxygen.
 
 Seven-gas comparison method
 =============================
