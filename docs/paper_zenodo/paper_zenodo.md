@@ -3,79 +3,50 @@ title: "pyglenn: A Python Toolkit for Thermochemical Properties Calculation from
 author: "Dr. Reginaldo G. Leão Jr."
 date: "December 2026"
 abstract: >
-  This paper presents pyglenn 0.5.3, an open-source Python package for the
-  computation of thermochemical properties, heat capacity ($C_p$), enthalpy
-  ($H^\circ$), and entropy ($S^\circ$), from NASA-7 polynomial coefficients.
-  The package parses legacy FORTRAN `thermo.inp` files into a normalized
-  SQLite database, exposes a typed, object-oriented Python API, and ships a
-  command-line interface. The bundled dataset covers 2,035 chemical species
-  and 3,795 temperature intervals and is denormalized with the dataset's
-  original NASA Glenn/CEA reference gas constant ($R = 8.314510$ J/(mol·K),
-  CODATA 1986), which eliminates a systematic ~5.7 ppm bias that arises when
-  the modern CODATA universal value is used instead. Version 0.5.0 added a
-  per-species error budget validated against NIST-JANAF data and a
-  `phase_detail` field that separates gas, liquid, and solid species.
-  Cross-validation against NIST-JANAF reference data demonstrates sub-percent
-  agreement for heat capacity and entropy across eighteen reference species.
-  pyglenn has a single runtime dependency (NumPy), is installable from PyPI,
-  supports Python 3.10 or newer, and is suitable for researchers and
-  engineers in combustion science, chemical thermodynamics, and related
-  fields.
+  pyglenn 0.6.0 evaluates standard molar heat capacity, enthalpy and
+  entropy from NASA-9 polynomials. The Python package connects 3,795
+  temperature intervals for 2,035 species to the original NASA Glenn
+  records in a SQLite catalog. It supports calculations at fixed
+  composition and fits polynomial coefficients to heat capacity data.
+  Reference correlations for 18 species allow comparisons at specified
+  temperatures. Users can supply coefficient covariance matrices to
+  propagate uncertainty at fixed temperature.
+
 ---
 
 # 1. Introduction
 
-Accurate thermochemical data are fundamental to modeling and simulating
-reactive flows, combustion processes, and chemical equilibrium. The NASA
-polynomial format, originally developed for the NASA Glenn Research Center's
-chemical equilibrium program (CEA), has become a de facto standard for
-representing temperature-dependent thermodynamic properties of chemical
-species over wide temperature ranges [1, 2].
+A combustion calculation may require the enthalpy of a gas at several
+thousand kelvin and its heat capacity near room temperature. The NASA
+Glenn tables used by the Chemical Equilibrium with Applications (CEA)
+program represent these properties with different polynomials over
+successive temperature intervals [1, 2]. Reproducing a tabulated value
+requires the coefficients for the appropriate phase and interval, together
+with the gas constant used to scale the original data.
 
-The `thermo.inp` files distributed with legacy FORTRAN codes contain
-polynomial coefficients for thousands of species, but their rigid fixed-column
-FORTRAN layout makes them cumbersome to parse in modern computational
-workflows. Beyond parsing, a subtle scientific pitfall exists: the NASA
-Glenn/CEA polynomials are dimensionless quantities ($C_p/R$, $H/RT$, $S/R$)
-that were fitted and tabulated using the CODATA 1986 gas constant
-($R = 8.314510$ J/(mol·K)). Denormalizing them with the modern CODATA 2018
-universal value ($R = 8.31446261815324$ J/(mol·K)) introduces a systematic
-bias of approximately −5.7 ppm in every dimensional result. pyglenn
-addresses both problems by:
+pyglenn 0.6.0 converts the fixed-width records in `thermo.inp` into a SQLite
+catalog. A user can trace an interval back to its source record, evaluate
+a pure species or a mixture of specified composition, and fit NASA-9
+coefficients to tabulated heat capacities. The caller supplies the
+composition throughout a temperature sweep. Chemical equilibrium
+calculations lie outside the scope of the package.
 
-- Parsing FORTRAN-formatted `thermo.inp` files into a structured, normalized
-  SQLite3 database using an explicit, state-machine parser that is resilient
-  to malformed input;
-- Recording the dataset's reference gas constant in database metadata and
-  denormalizing every result with it, falling back to the universal value only
-  for legacy databases;
-- Providing a clean, typed Python API whose public methods return frozen
-  dataclasses (not opaque dictionaries), plus a command-line interface;
-- Bundling a pre-built, integrity-validated database so that users require no
-  manual setup;
-- Exposing a per-species error budget for Cp, H, and S, validated against
-  NIST-JANAF tables and queryable through the API;
-- Distinguishing gas, liquid, and solid species with a `phase_detail` field,
-  while keeping the legacy gas and condensed grouping for compatibility;
-- Composing mixture properties (molar and mass basis) for fixed compositions,
-  such as air and combustion products;
-- Fitting NASA-7 coefficient sets from tabulated Cp(T) data, for single or
-  multiple temperature intervals with continuity constraints;
-- Offering a reproducible database-rebuild and validation toolchain, backed by
-  a cross-validation audit against NIST-JANAF reference data.
+Verification of the evaluator compares its output with an independent
+evaluation of the same polynomial. Comparison with a Shomate correlation
+also includes differences between the two fits. Propagating coefficient
+uncertainty requires additional information about the fitted parameters.
 
-The package is distributed under the MIT license and is available via PyPI
-(`pip install pyglenn`); a conda recipe is provided for conda-based
-installation.
+The MIT-licensed package is available from PyPI (`pip install pyglenn`).
+It includes the catalog and requires Python 3.10 or later and NumPy.
 
 # 2. Theoretical Background
 
-## 2.1 NASA-7 Polynomial Format
+## 2.1 NASA-9 representation
 
-The NASA-7 representation expresses dimensionless thermodynamic quantities as
-functions of temperature $T$ [K] using seven coefficients
-$(a_1, a_2, \dots, a_7)$ plus two integration constants $(b_1, b_2)$ per
-temperature interval. The exact forms implemented by pyglenn are:
+For each interval, seven coefficients $a_1$ through $a_7$ specify the
+standard molar heat capacity. Integration introduces two constants,
+$b_1$ for enthalpy and $b_2$ for entropy [1]. With $T$ expressed in
+kelvin, the three dimensionless functions are
 
 $$
 \frac{C_p^\circ}{R} = \frac{a_1}{T^2} + \frac{a_2}{T} + a_3
@@ -96,97 +67,102 @@ $$
 \tag{3}
 $$
 
-The integration constant $b_1$ encodes the enthalpy reference (the enthalpy of
-formation at 298.15 K), and $b_2$ encodes the entropy reference; consequently
-$H^\circ(298.15\,\mathrm{K})$ equals the standard enthalpy of formation
-$\Delta H_f^\circ(298.15)$. Each species is split into one or more temperature
-intervals (typically two, but up to three or more for species with condensed
-phases), and each interval carries its own coefficient set.
+For a species whose reference phase is defined at 298.15 K, the Glenn
+enthalpy convention sets $H^\circ(298.15\,\mathrm{K})$ to the standard
+enthalpy of formation of that phase, within the precision of the fit.
+A phase with no valid interval at 298.15 K cannot be evaluated there
+by extrapolating the nearest fit through pyglenn.
 
-Dimensional properties are recovered by denormalization with the dataset's
-reference gas constant $R_{\text{ref}}$:
+When fitting new data, the user chooses the integration constants through
+the reference conditions. An absolute fit requires both $H^\circ$ and
+$S^\circ$ at the reference temperature. A relative fit sets both to zero
+there and returns increments from that temperature.
+
+Let $f_C$, $f_H$ and $f_S$ denote the right-hand sides of equations
+(1) through (3). The calculator reads $R_{\mathrm{ref}}$ from the catalog
+and converts these functions to molar SI units.
 
 $$
-C_p = \frac{C_p^\circ}{R}\,R_{\text{ref}}, \qquad
-H^\circ = \frac{H^\circ}{RT}\,R_{\text{ref}}\,T, \qquad
-S^\circ = \frac{S^\circ}{R}\,R_{\text{ref}}
+C_p^\circ = R_{\mathrm{ref}} f_C, \qquad
+H^\circ = R_{\mathrm{ref}} T f_H, \qquad
+S^\circ = R_{\mathrm{ref}} f_S.
 \tag{4}
 $$
 
-pyglenn distinguishes two constants explicitly (Table 1). The bundled NASA
-Glenn/CEA data were fitted with the CODATA 1986 value, which is persisted in
-the database `metadata` table and selected automatically at connection time.
+The bundled catalog records the Glenn value of $R$ (Table 1). For fixed
+coefficients and temperature, replacing it with the universal value
+multiplies each result by $R_{\mathrm{universal}}/R_{\mathrm{Glenn}}$.
+The change in scale is approximately $-5.70$ parts per million. This
+ratio describes the effect of the unit conversion alone.
 
-| Symbol | Value (J/(mol·K)) | Meaning |
-|--------|-------------------|---------|
-| `R_UNIVERSAL` | 8.31446261815324 | CODATA 2018/2022 universal value |
-| `R_GLENN` | 8.314510 | NASA Glenn/CEA `thermo.inp` reference (CODATA 1986) |
+| Symbol | Value in J/(mol K) | Use |
+|:-------------------|-------------------:|:------------------------------------|
+| `R_GLENN` | 8.314510 | Glenn catalog reference |
+| `R_UNIVERSAL` | 8.31446261815324 | Universal gas constant |
 
-*Table 1.* Gas constants exposed by pyglenn.
+: Gas constants in pyglenn.
 
-## 2.2 The `thermo.inp` FORTRAN Format
+## 2.2 Reading fixed-width records
 
-The `thermo.inp` file follows a rigid fixed-column structure defined in the
-NASA Glenn report [1]. Each species occupies five record types:
+The source file follows the layout in Appendix C of the NASA Glenn
+report [1]. Two records identify a species block. Each temperature
+interval then occupies three records, as shown in Table 2.
 
-| Record | Content |
-|--------|---------|
-| 1 | Species name and comments (A16, A62) |
-| 2 | Number of intervals, reference code, phase, molecular weight, $\Delta H_f^\circ$(298.15) |
-| 3 | Temperature range ($T_\text{min}$, $T_\text{max}$, $T_\text{mid}$) |
-| 4 | First five coefficients $a_1$–$a_5$ (5D16.9) |
-| 5 | Remaining coefficients $a_6$, $a_7$ and integration constants $b_1$, $b_2$ |
+| Record | Fields used by the reader |
+|:----------|:------------------------------------------------------------|
+| 1 | Species name and comments |
+| 2 | Interval count, reference code, composition, phase, molecular weight and formation enthalpy |
+| 3 | Temperature limits and enthalpy offset |
+| 4 | Coefficients $a_1$ through $a_5$ |
+| 5 | Coefficients $a_6$, $a_7$, $b_1$ and $b_2$ |
 
-Records 3–5 repeat for each temperature interval. Two properties make the
-format error-prone in practice: the fixed-column layout (a single misplaced
-character shifts every field), and FORTRAN's use of `D` instead of `E` in
-scientific notation (e.g. `1.234567890D+05`). pyglenn addresses these with
-dedicated record-type detectors (temperature-line and coefficient-line
-classifiers) and a strict, state-machine parser that validates each species
-block before insertion, so that a malformed block can never be silently
-recovered as a new species.
+: Records 3 through 5 repeat for each interval.
 
-# 3. Architecture and Data Model
+The reader accepts Fortran exponents such as `1.234567890D+05`.
+In record 3, columns 1 through 11 and 12 through 22 give the lower and
+upper temperature limits. Version 0.6.0 corrects the extraction of the
+enthalpy offset $H^\circ(298.15\,\mathrm{K})-H^\circ(0\,\mathrm{K})$
+from columns 66 through 80. The catalog stores this quantity in
+`h_298_to_0`. It is distinct from the integration constant $b_1$ in
+equation (2).
 
-pyglenn follows a layered design with four core modules:
+# 3. Architecture and data model
 
-- `builder.py` parses `thermo.inp` into a normalized SQLite database within
-  a single transaction (`BEGIN`/`COMMIT`/`ROLLBACK`). The parser consumes only
-  the record type expected at each state (`species header → general
-  information → N complete interval triplets`), rejects malformed blocks, and
-  resynchronizes only at a verified species-header boundary.
-- `database.py` provides low-level SQL querying, species lookup, the numerical
-  evaluation of Equations (1)–(3), dataset-metadata handling (reference gas
-  constant), and a reusable integrity validator.
-- `calculator.py` exposes scalar, range, enthalpy-change, and uncertainty
-  calculations with typed return values and rich, context-carrying exceptions.
-- `fitting.py` performs least-squares fitting of NASA-7 coefficient sets to
-  tabulated Cp(T) data, including multi-interval fits with continuity
-  constraints.
+`ThermoDBBuilder` reads the source blocks and writes the SQLite catalog.
+`ThermoDBQuery` retrieves species records and evaluates the dimensionless
+functions. `ThermochemicalCalculator` selects the interval for a requested
+temperature and applies equation (4). The fitting module solves the
+inverse problem of estimating coefficients from heat capacity data.
 
-The normalized schema comprises six tables:
+The bundled database contains 2,035 species, including 1,266 gases,
+296 liquids and 473 solids. Each of its 3,795 temperature intervals
+has one coefficient vector. The twelve application tables in Table 3
+preserve both the species index and the original organization of the
+source file.
 
-| Table | Purpose |
-|-------|---------|
-| `species` | Species identity, phase, `phase_detail`, molecular weight, formation enthalpy |
-| `temperature_intervals` | Per-species temperature bounds and reference enthalpy |
-| `coefficients` | The nine NASA-7 values ($a_1$–$a_7$, $b_1$, $b_2$) per interval |
-| `file_metadata` | Global `thermo.inp` metadata (global temperature bounds, date) |
-| `metadata` | Additive key/value metadata, including the dataset gas constant |
-| `species_uncertainty` | Per-species error budget and its source (NIST-JANAF or extrapolated) |
+| Tables | Contents |
+|:----------------------------------|:--------------------------------------------|
+| `species` | Identity, phase, molecular weight and formation enthalpy |
+| `temperature_intervals`, `coefficients` | Temperature bounds, enthalpy offsets and NASA-9 vectors |
+| `file_metadata`, `metadata` | File header and dataset constants |
+| `phase_schema`, `phase_records` | Schema version, source lines and original blocks |
+| `phase_intervals`, `phase_transitions` | Interval links, candidate boundaries and evidence |
+| `shomate_v1` | Reference ranges for comparison |
+| `coefficient_covariances` | Optional covariance matrices by source interval |
+| `species_uncertainty` | Legacy summaries by species |
 
-The public API returns frozen dataclasses (`ThermoProperties`, `SpeciesInfo`,
-`NASACoefficients`, `IntervalData`, `SpeciesData`, `DatabaseStats`, `Mixture`,
-and `MixedProperties`) instead of untyped dictionaries. This improves static
-checking, IDE autocompletion, and self-documentation, while
-`dataclasses.asdict()` remains available for JSON serialization and legacy
-callers.
+: SQLite tables distributed with pyglenn 0.6.0.
 
-The bundled database contains 2,035 species spanning cryogenic to
-multi-thousand-Kelvin ranges. The `phase_detail` field splits them into 1,266
-gaseous, 296 liquid, and 473 solid species, and the database stores 3,795
-temperature intervals with 3,795 coefficient sets. The average molecular
-weight of the curated dataset is approximately 132 g/mol.
+A species name can occur in more than one source block. Keeping the
+2,085 blocks separately allows the reader to recover the provenance
+of intervals grouped under the same name. The catalog records 423
+candidate pairs of adjacent phase records. A shared temperature boundary
+alone does not establish a physical transition.
+
+The 40 Shomate ranges cover 18 species. The legacy summaries cover all
+2,035 species, including extrapolated entries. Neither dataset supplies
+a covariance matrix for the NASA-9 coefficients. The covariance table
+in the distributed catalog is empty.
 
 # 4. Python API
 
@@ -229,8 +205,9 @@ Key methods include:
 - `calculate_formation_enthalpy(species_id)` and
   `calculate_enthalpy_change(species_id, T1, T2)`;
 - `get_available_species(pattern, exact_match=False, phase_detail=None)`,
-  `find_species(...)`, `list_all_species(phase_detail=None)`,
-  `get_species_info()`, `get_species_data()`, and `get_statistics()` for
+  `find_species(...)`,
+  and `list_all_species(phase_detail=None)` for species searches.
+  Use `get_species_info()`, `get_species_data()`, and `get_statistics()` for
   database introspection, with `phase_detail` accepting `gas`, `liquid`, or
   `solid`;
 - `validate_database()`, integrity checks (foreign keys, one coefficient set
@@ -277,7 +254,7 @@ and atomically replaces the bundled asset only after every release gate passes.
 
 The calculated properties were cross-validated against NIST-JANAF reference
 tables (Chase, 1998), evaluated via the Shomate equation [3], for eighteen
-species over their valid temperature ranges. Table 2 shows a representative
+species over their valid temperature ranges. Table 4 shows a representative
 subset. Heat capacity and entropy agree within a fraction of a percent across
 all species; the enthalpy column reflects relative errors on sensible
 enthalpy, which diverge near 298.15 K as the reference value approaches zero.
@@ -295,7 +272,7 @@ database.
 | NH3     | −0.631            | −0.117            |
 | SO2     | −0.463            | −0.067            |
 
-*Table 2.* Mean relative error of pyglenn vs. NIST-JANAF (Chase, 1998), a
+: Mean relative error of pyglenn vs. NIST-JANAF (Chase, 1998), a
 representative subset of the eighteen validated species.
 
 ## 6.2 Database Integrity
@@ -310,21 +287,12 @@ asset.
 
 # 7. Conclusion
 
-pyglenn fills a practical niche in the computational thermodynamics ecosystem:
-it transforms the widely used but format-locked NASA polynomial data into an
-accessible and scriptable Python tool. Version 0.5.3 adds a typed,
-dataclass-based public API; a correct, dataset-specific gas-constant handling
-(eliminating a ~5.7 ppm systematic bias); a strict state-machine parser;
-automatic metadata migration; database-integrity validation; a NIST-JANAF
-cross-validation audit; a per-species error budget; phase granularity through
-`phase_detail`; fixed-composition mixture properties; analytical derivatives
-(dCp/dT and Cp/Cv); and NASA-7 coefficient fitting.
-
-The package has a single runtime dependency (NumPy), is installable from PyPI,
-supports Python 3.10 or newer, and provides both an intuitive Python API and a
-command-line interface. Future work may include support for the NASA-9
-polynomial format, integration with chemical-equilibrium solvers, and a
-web-based interactive species browser.
+pyglenn links each set of NASA-9 coefficients to the temperature interval
+and source record from which it was read. This link allows a user to
+check the selected phase, reproduce the dimensional conversion and
+compare the result with a reference correlation where one is available.
+A quantitative uncertainty estimate for a new fit requires a model
+of its coefficient errors.
 
 ---
 
