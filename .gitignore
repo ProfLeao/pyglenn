@@ -26,6 +26,9 @@ docs/source/examples/
 # JOSS paper PDF (generated locally, not tracked)
 docs/paper_JOSS/paper.pdf
 
+# Local implementation plans
+/.plans/
+
 # Tool caches
 .mypy_cache/
 .pytest_cache/

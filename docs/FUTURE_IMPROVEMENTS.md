@@ -5,11 +5,19 @@ escopo definido. Itens de baixa prioridade não bloqueiam a release corrente.
 
 ---
 
-## 0.6.0 - auditoria e implementação da candidata
+## 0.6.1 | Reprodutibilidade da amostragem normal
+
+Implementada em `3360a87`. A raiz quadrada principal da matriz de correlação
+elimina, em aritmética exata, a dependência da escolha dos autovetores no
+gerador normal. O teste de regressão cobre inversão de sinal e rotação da
+base de um autoespaço degenerado. O ensaio com O₂ a 1000 K consta em
+[Validação](source/validation.rst). A troca de versão pode alterar a
+sequência amostrada para uma mesma semente.
+
+## 0.6.0 | Histórico da auditoria e implementação
 
 Base auditada em 21/12/2026: `491f75e`, versão 0.5.3. A sequência abaixo
-registra as etapas 01 a 20 implementadas na candidata. A matriz completa
-de Python e a publicação seguem no checklist de release. Os números RF, RNF, RC e RV seguem a matriz
+registra as etapas 01 a 20 implementadas na versão 0.6.0. Os números RF, RNF, RC e RV seguem a matriz
 original de requisitos funcionais, não funcionais, científicos e de verificação.
 
 ### Evidências da linha de base

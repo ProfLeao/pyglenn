@@ -5,6 +5,27 @@ All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the versioning follows [SemVer](https://semver.org/).
 
+## [0.6.1] - 2027-01-01
+
+### Added
+
+- Three notebooks cover covariance propagation, catalog reconstruction and
+  the command line. The four existing tutorials now cover more properties,
+  gas mixtures and both NASA-9 fitting modes.
+- The release audit reports the Monte Carlo standard error of each estimated
+  standard deviation relative to its analytical value.
+
+### Changed
+
+- Updated the Zenodo paper and quick reference. Changes to example notebooks
+  now trigger a documentation build and deployment on the main branch.
+
+### Fixed
+
+- Normal Monte Carlo sampling now uses the principal square root of the
+  correlation matrix. Seeded samples can differ from 0.6.0, but eigenvector
+  signs and rotations within repeated eigenspaces cancel up to roundoff.
+
 ## [0.6.0] - 2026-12-22
 
 ### Added

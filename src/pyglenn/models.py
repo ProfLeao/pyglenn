@@ -411,7 +411,7 @@ class CoefficientModel:
         self._factor()
 
     def _factor(self) -> np.ndarray:
-        """Check PSD on the correlation scale, retaining singular models."""
+        """Return D times the principal square root of the correlation matrix."""
         a = np.asarray(self.covariance)
         d = np.sqrt(a.diagonal())
         if np.any(a[d == 0]) or np.any(a[:, d == 0]):
@@ -428,7 +428,10 @@ class CoefficientModel:
         values, vectors = np.linalg.eigh((corr + corr.T) / 2)
         if values.min() < -1e-12:
             raise ValueError('Covariance must be positive semidefinite')
-        return d[:, None] * vectors * np.sqrt(values.clip(min=0))
+        # The final rotation cancels eigenvector signs and arbitrary basis
+        # choices in repeated eigenspaces for the same seeded normal draws.
+        root = (vectors * np.sqrt(values.clip(min=0))) @ vectors.T
+        return d[:, None] * root
 
 
 @dataclass(frozen=True)

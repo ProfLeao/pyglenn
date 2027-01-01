@@ -322,6 +322,45 @@ def test_joint_moments(db_path: Path) -> None:
             CoefficientModel(np.eye(9), 'bad', parameter_order=('a2',))
 
 
+def test_seeded_normal_basis_invariance(
+    db_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import numpy as np
+
+    from pyglenn import CoefficientModel, MonteCarloConfig
+
+    # Eight equal eigenvalues on the correlation scale, with unequal units.
+    v = np.array([100, 1, 0.01, 1e-5, 1e-8, 1e-11, 1e-14, 10, 0.01])
+    cov = np.outer(v, v) + np.diag(v**2)
+    model = CoefficientModel(cov, 'synthetic', distribution='normal')
+    factor = model._factor()
+    np.testing.assert_allclose(factor @ factor.T, cov, rtol=1e-12)
+    root = factor / np.sqrt(cov.diagonal())[:, None]
+    np.testing.assert_allclose(root, root.T, atol=1e-14)
+    assert np.linalg.eigvalsh(root).min() > 0
+
+    eigh = np.linalg.eigh
+
+    def rotated_eigh(matrix: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        values, vectors = eigh(matrix)
+        np.testing.assert_allclose(values[:8], 0.5, atol=1e-14)
+        vectors[:, :2] = vectors[:, :2] @ np.array([[0.6, -0.8], [0.8, 0.6]])
+        vectors[:, -1] *= -1
+        return values, vectors
+
+    config = MonteCarloConfig(20261222, 512)
+    with ThermochemicalCalculator(str(db_path)) as calc:
+        first = calc.uncertainty(1, 500, model=model, monte_carlo=config)
+        monkeypatch.setattr(np.linalg, 'eigh', rotated_eigh)
+        np.testing.assert_allclose(model._factor(), factor, rtol=1e-12)
+        second = calc.uncertainty(1, 500, model=model, monte_carlo=config)
+    assert first.monte_carlo and second.monte_carlo
+    for key, estimate in first.monte_carlo.estimates:
+        np.testing.assert_allclose(
+            dict(second.monte_carlo.estimates)[key], estimate, rtol=1e-12
+        )
+
+
 def test_mc_budgets(db_path: Path) -> None:
     import numpy as np
 
