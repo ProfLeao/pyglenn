@@ -1,0 +1,13 @@
+from: markdown
+to: latex
+pdf-engine: xelatex
+template: template/zenodo.latex
+syntax-highlighting: none
+metadata:
+  article-type: Software article
+  running-title: pyglenn / Thermochemical properties
+  # software-version: "0.6.0"
+  # affiliation: ""
+  # email: ""
+  # doi: ""
+filters: [template/wrap.lua]

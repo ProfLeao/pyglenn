@@ -1,43 +1,59 @@
-# pyglenn usage examples
+# pyglenn examples
 
-This folder contains Jupyter *notebooks* demonstrating how to use the
-pyglenn library for thermochemical property calculations
-($C_p(T)$, $H^\circ(T)$, $S^\circ(T)$) from NASA polynomial coefficients.
+Start with [carbon dioxide at 298.15 K](01_basic_usage.ipynb) to see how
+pyglenn identifies a species and evaluates its NASA-9 polynomials. Each
+notebook runs independently. The [online documentation](https://profleao.github.io/pyglenn/examples.html)
+contains the rendered examples.
 
-The notebooks are the source of truth for the examples: they run both
-standalone and are rendered in the
-[Sphinx documentation](https://profleao.github.io/pyglenn) during the build.
+## Choose a notebook
 
-## How to run
+| Notebook | Calculation |
+| --- | --- |
+| [01. Species and phases](01_basic_usage.ipynb) | Calculate the enthalpy needed to heat CO₂ to 1000 K. Inspect the phase records and transitions of iron. |
+| [02. Gaseous fuels](02_fuel_comparison.ipynb) | Compare methane, ethanol and propane from 300 to 2000 K. Plot heat capacity, its temperature derivative, the heat capacity ratio and sensible enthalpy. |
+| [03. Gas mixtures](03_mixture_properties.ipynb) | Check equivalent NASA-9 coefficients for dry air, isolate the pressure contribution to entropy and calculate combustion product properties on a mass basis. |
+| [04. NASA-9 fitting](04_fitting.ipynb) | Fit oxygen heat capacities in absolute and relative modes. Check the reference values at 298.15 K and continuity at 1000 K. |
+| [05. Uncertainty](05_uncertainty_analysis.ipynb) | Compare analytical propagation and Monte Carlo sampling for oxygen with independent errors at 800 K and correlated errors at 1000 K. The coefficient covariance is synthetic and serves only as an example. |
+| [06. SQLite catalog](06_database_management.ipynb) | Rebuild the catalog from `thermo.inp`, validate it and compare oxygen properties with the packaged values. |
+| [07. Command line](07_cli_usage.ipynb) | Run `build`, `validate` and `query` to obtain a property table for gaseous ethanol. |
 
-From the repository root:
+For calculations with the packaged catalog, follow notebooks 01 through 03.
+For work with polynomial coefficients, continue with 04 and 05. The last
+two notebooks each build a temporary database and remove it after use.
 
-```bash
-# 1. Activate the virtual environment
-#    Windows (PowerShell)
-.venv\Scripts\Activate.ps1
-#    Linux/macOS
-source .venv/bin/activate
+## Run locally
 
-# 2. Install the package in editable mode + example dependencies
-#    (Jupyter + matplotlib)
-pip install -e ".[examples]"
+From the repository root, create a virtual environment with Python 3.10
+or later.
 
-# 3. Open the notebooks
-jupyter lab examples/
+```sh
+python -m venv .venv
 ```
 
-Since `pyglenn` uses a *src-layout*, `pip install -e .` is what makes
-`import pyglenn` available inside the notebooks without editing
-`sys.path`.
+Activate it with `.\.venv\Scripts\Activate.ps1` in PowerShell or
+`source .venv/bin/activate` in Bash. The editable installation makes
+the local package available to the kernel. The `examples` extra installs
+JupyterLab and Matplotlib.
 
-## Notebooks
+```sh
+python -m pip install -e ".[examples]"
+python -m jupyterlab examples/
+```
 
-### Core examples
+Open a notebook, select the Python kernel from this environment and run
+all cells in order.
 
-| Notebook | Description |
-|----------|-------------|
-| [`01_basic_usage.ipynb`](01_basic_usage.ipynb) | First steps: look up species, compute $C_p$, $H^\circ$, $S^\circ$, and filter by physical state with `phase_detail`. |
-| [`02_fuel_comparison.ipynb`](02_fuel_comparison.ipynb) | Compares CH4, ethanol, and propane with plots of $C_p(T)$, $S^\circ(T)$ and sensible enthalpy, plus reference coverage from `discrepancy` (requires matplotlib). |
-| [`03_mixture_properties.ipynb`](03_mixture_properties.ipynb) | Mixtures (air, combustion products): `Mixture`, `mixture_properties`, molar vs mass basis. |
-| [`04_fitting.ipynb`](04_fitting.ipynb) | Generate NASA-9 coefficients from Cp(T) data: `fit_nasa9` (single interval) and `fit_nasa9_multi` (multi-interval with continuity). |
+## Verify the examples and documentation
+
+Run these commands from the repository root with the environment active.
+
+```sh
+python -m pip install -e ".[examples,dev,doc]"
+python -m pytest
+python -m sphinx -E -a -W -b html -D nb_execution_mode=force docs/source docs/build/html
+```
+
+Sphinx copies the notebooks from `examples/` before building the site.
+Edit the originals here. Forced execution runs every notebook even when
+the file contains saved output. Open `docs/build/html/examples.html`
+to inspect the index and the seven rendered pages.

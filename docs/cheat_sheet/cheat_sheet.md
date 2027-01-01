@@ -1,10 +1,10 @@
-# pyglenn 0.6.0 | Quick reference
+# pyglenn 0.6.1 | Quick reference
 
 Python 3.10+ and NumPy 1.21+  ·  2,035 species  ·  3,795 intervals
 
 ## Installation and CLI
 
-From the candidate checkout, install the package and query its database.
+From the repository root, install pyglenn and query the bundled catalog.
 The CLI searches by substring and uses the first match. Without `-d` it
 looks for `thermo.db` in the current directory.
 
@@ -101,6 +101,13 @@ The difference is pyglenn minus Shomate. For enthalpy, each catalog
 uses its own 298.15 K reference. No coefficient covariance matrices ship
 with this release. Supply a `CoefficientModel` for an external model.
 
+## Seeded normal sampling
+
+Use `MonteCarloConfig(seed=42, max_samples=10000)` with a normal
+`CoefficientModel`. Version 0.6.1 uses the principal square root of the
+correlation matrix. A seed from 0.6.0 can give different draws with the
+same target covariance. Record both the seed and the package version.
+
 ## NASA-9 fitting
 
 Use `fit_nasa9` for one interval and `fit_nasa9_multi` for several.
@@ -137,6 +144,6 @@ Catch `TemperatureOutOfRangeError` for invalid temperatures and
 Check for an empty search result before indexing unfamiliar species.
 Invalid pressure, covariance or refit limits can raise `ValueError`.
 
-See the [usage guide](../source/usage.rst) for fitting, migration and
-Monte Carlo examples and the [database guide](../source/database.rst)
+See the [usage guide](https://profleao.github.io/pyglenn/usage.html) for fitting, migration and
+Monte Carlo examples and the [database guide](https://profleao.github.io/pyglenn/database.html)
 for source records and phase evidence.

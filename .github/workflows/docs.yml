@@ -5,6 +5,7 @@ on:
     branches: [main, master]
     paths:
       - 'docs/**'
+      - 'examples/*.ipynb'
       - 'src/pyglenn/**'
       - '.github/workflows/docs.yml'
   pull_request:
@@ -49,7 +50,9 @@ jobs:
 
   deploy:
     name: Deploy to GitHub Pages
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+    if: >-
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
     needs: build
     runs-on: ubuntu-latest
     environment:

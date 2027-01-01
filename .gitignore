@@ -34,6 +34,9 @@ docs/source/examples/
 # Local transfer notes
 /PyGlenn_0.6.0_Guia_de_Transferencia_Astra.md
 
+# Local implementation plans
+/.plans/
+
 # Tool caches
 .mypy_cache/
 .pytest_cache/
