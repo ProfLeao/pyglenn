@@ -330,42 +330,139 @@ provide executable calculations for the Python and command-line interfaces.
 Notebook 04 compares both fitting modes on identical grids. Notebook 05
 uses a synthetic covariance matrix for oxygen at 800 K.
 
-# 6. Validation
+# 6. Verification and validation
 
-## 6.1 NIST-JANAF Cross-Validation
+## 6.1 Source records and numerical evaluation
 
-The calculated properties were cross-validated against NIST-JANAF reference
-tables (Chase, 1998), evaluated via the Shomate equation [3], for eighteen
-species over their valid temperature ranges. Table 4 shows a representative
-subset. Heat capacity and entropy agree within a fraction of a percent across
-all species; the enthalpy column reflects relative errors on sensible
-enthalpy, which diverge near 298.15 K as the reference value approaches zero.
-The full per-species statistics feed the `uncertainty` API, which returns the
-mean bias, the two-sigma spread, and the source for every species in the
-database.
+We ran `docs/audit/audit_code.py` at revision `dd770ce` of pyglenn 0.6.0
+on Windows with Python 3.12.10, NumPy 2.5.1, mpmath 1.4.1 and Cantera 3.2.0.
+The `--release` audit traced all 3,795 catalog intervals to the corresponding
+lines of the CEA input file. Both temperature bounds, the enthalpy offset
+and all nine coefficients matched in every interval. This comparison
+used the input records directly, without running the CEA solver.
 
-| Species | Mean Cp error (%) | Mean S° error (%) |
-|---------|-------------------|-------------------|
-| CO2     | −0.025            | −0.002            |
-| N2      | −0.001            | +0.000            |
-| CO      | +0.025            | +0.002            |
-| H2O     | +0.845            | +0.053            |
-| O2      | +0.101            | +0.008            |
-| NH3     | −0.631            | −0.117            |
-| SO2     | −0.463            | −0.067            |
+At each interval midpoint $T_m$, we approximated the derivatives of
+$H^\circ$ and $S^\circ$ by central differences with step
+$\min(10^{-5}T_m,(T_{\max}-T_{\min})/4)$. The largest absolute
+differences from $C_p^\circ$ were 0.00192 J/(mol K) for
+$dH^\circ/dT$ and 0.01096 J/(mol K) for $T_m\,dS^\circ/dT$.
+Both estimates include numerical error from subtracting nearby values.
 
-: Mean relative error of pyglenn vs. NIST-JANAF (Chase, 1998), a
-representative subset of the eighteen validated species.
+We evaluated each interval at its midpoint, both endpoints and the nearest
+representable temperature inside each endpoint. This gave 18,975 evaluations
+per implementation, with adjacent branches tested separately. One check
+summed the powers and their integrals at 60 decimal digits of precision
+before conversion to double precision. A second used Cantera's NASA-9
+evaluator with the same coefficients and rescaled its output to the Glenn
+gas constant. Table 4 measures numerical agreement for fixed input data.
 
-## 6.2 Database Integrity
+| Evaluator | $C_p^\circ$ | $H^\circ$ | $S^\circ$ |
+|:---------------------|------------:|----------:|----------:|
+| mpmath | $7.35\times10^{-8}$ | $8.19\times10^{-6}$ | $1.26\times10^{-7}$ |
+| Cantera | $3.10\times10^{-8}$ | $8.99\times10^{-6}$ | $9.68\times10^{-10}$ |
 
-`validate_database()` and the `pyglenn validate` command verify foreign keys,
-the one-to-one interval–coefficient relationship, the absence of orphan rows,
-finite and ordered temperature bounds, agreement between the declared and
-actual interval counts, and semantic guards (no coefficient-like species
-names, finite positive molecular weights). The bundled database passes all
-checks, and the rebuild script runs the same validation before replacing the
-asset.
+: Maximum absolute differences in J/mol for enthalpy and J/(mol K) for heat capacity and entropy.
+
+## 6.2 Comparison with Shomate correlations
+
+The NIST Chemistry WebBook correlations transcribed in
+`docs/audit/shomate_reference.json` cover 18 species and 40 temperature
+ranges [3]. We sampled 17 equally spaced temperatures in each overlap
+with the NASA-9 domain. Each range includes both endpoints. Shared
+endpoints therefore enter twice, with the lower fit selected at the
+join. Table 5 groups the 680 evaluations by phase and temperature.
+
+For enthalpy, we compared increments from 298.15 K. A relative difference
+becomes ill-conditioned as the reference increment approaches zero.
+We therefore report absolute differences in J/mol. Each column gives
+its own maximum within the group.
+
+| Phase | Temperature (K) | Count | $C_p^\circ$ | $\Delta H^\circ$ | $S^\circ$ |
+|:-----------|:--------------------|-----:|--------:|---------:|-------:|
+| Gas | $T\le1000$ | 177 | 1.829 | 482 | 0.759 |
+| Gas | $1000<T\le3000$ | 159 | 11.770 | 12,058 | 6.597 |
+| Gas | $T>3000$ | 140 | 39.808 | 91,184 | 24.168 |
+| Condensed | $T\le1000$ | 133 | 15.601 | 431 | 0.514 |
+| Condensed | $1000<T\le3000$ | 71 | 7.123 | 2,678 | 1.328 |
+
+: Maximum absolute NASA-9 and Shomate differences. Units follow Table 4.
+
+Methane at 6000 K accounts for all three gas-phase maxima. At that point
+the NASA-9 enthalpy increment exceeds the Shomate value by 91.184 kJ/mol.
+The two correlations differ even when the NASA-9 evaluators agree to
+within the numerical differences in Table 4. The comparison alone cannot
+establish the experimental accuracy of either correlation.
+
+An earlier comparison used 381 valid points for seven gases on a 50 K
+grid between 300 and 3000 K. For water vapour, the signed mean relative
+heat capacity difference was +0.8454%, while the largest absolute relative
+difference was 1.9404%. For ammonia the corresponding values were
+$-0.6311$% and 1.0708%. These historical values from
+`docs/audit/validation_summary.txt` illustrate how a mean can conceal
+local deviations. They do not enter Table 5.
+
+## 6.3 Condensed phases
+
+The `--gibbs` audit identified 423 pairs of adjacent condensed records
+with matching composition and a shared temperature. For 24 pairs, the
+reviewed references documented the phase sequence and transition
+temperature. The remaining 399 pairs stayed unclassified. Both sides
+of each evaluated transition came from the Glenn coefficients at
+101325 Pa. The reference tables supplied evidence for the transition.
+
+Over 692.73 to 3680 K, the median absolute Gibbs residual was
+0.001116 J/mol. The largest was 0.276702 J/mol for molybdenum melting
+at 2896 K. To account for the scale of the jumps, the pilot used
+$M=\max(|\Delta H|,|T_t\Delta S|)$ and the exploratory criterion
+
+$$
+|\Delta H-T_t\Delta S|\leq 0.07\,\mathrm{J/mol}+5\times10^{-6}M.
+\tag{7}
+$$
+
+The constants come from rounding up the 95th percentiles of absolute
+residuals for solid transitions and scaled residuals for fusion.
+Molybdenum alone exceeded the criterion, with a signed residual of
+$-0.276702$ J/mol against a limit of 0.24991 J/mol. We retained this
+case in the sample. The same 24 observations informed the criterion
+and its assessment, so its performance on other transitions remains open.
+
+## 6.4 Removing a mixture breakpoint
+
+The `--refit` pilot removed the 1000 K boundary for six fixed mixtures
+and a pure argon control. Each sampled absolute difference had to stay
+within $a+r|y|$, where $y$ denotes the exact mixture property. In molar
+SI units, the pairs $(a,r)$ were $(0.01,0.001)$ for heat capacity,
+$(10,0.001)$ for enthalpy and $(0.01,0.0001)$ for entropy.
+
+Starting at 300 K, a single interval passed for seven of seven cases up
+to 1500 K, five up to 3000 K and only one up to 6000 K. Introducing a
+breakpoint at 2000 K restored agreement within the specified tolerances
+for all seven cases up to 6000 K. These results concern the sampled
+approximation error for the selected compositions.
+
+## 6.5 Propagation of coefficient uncertainty
+
+The release audit used a synthetic normal model for oxygen at 1000 K.
+In the order $a_1,\ldots,a_7,b_1,b_2$, the coefficient covariance was
+$\Sigma_a=vv^\mathsf{T}+\mathrm{diag}(v_i^2)$ with
+$v=(100,1,0.01,10^{-5},10^{-8},10^{-11},10^{-14},10,0.01)^\mathsf{T}$
+in the corresponding coefficient units. This correlated model differs
+from the independent errors used at 800 K in notebook 05.
+
+Four independent replicates of 25,000 draws each used seed 20261222.
+Relative to equation (6), the Monte Carlo standard deviations were
+lower by 0.431% for heat capacity, 0.519% for enthalpy and 0.376% for
+entropy. The corresponding standard errors of the estimates, divided
+by the analytical standard deviations, were 0.233%, 0.251% and 0.201%.
+Each mean differed from its analytical value by less than 0.007
+propagated standard deviations.
+
+A second run in the same environment reproduced these estimates.
+The earlier release report recorded a maximum deviation of 0.49%.
+We report the reproduced maximum of 0.519% here. Both runs test
+propagation under an assumed covariance model. Estimating the uncertainty
+of the original oxygen fit would require covariance data from that fit.
 
 # 7. Conclusion
 
