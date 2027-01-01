@@ -6,7 +6,6 @@ syntax-highlighting: none
 metadata:
   article-type: Software article
   running-title: pyglenn / Thermochemical properties
-  keywords: [pyglenn, thermochemistry, NASA polynomials, SQLite, Python]
   # software-version: "0.6.0"
   # affiliation: ""
   # email: ""

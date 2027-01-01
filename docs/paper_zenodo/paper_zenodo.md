@@ -1,17 +1,23 @@
 ---
 title: "pyglenn: A Python Toolkit for Thermochemical Properties Calculation from NASA Polynomials"
 author: "Dr. Reginaldo G. Leão Jr."
-date: "December 2026"
+date: "January 2027"
+software-version: "0.6.0"
+keywords: [pyglenn, NASA-9, thermochemistry, heat capacity, phase transitions, uncertainty propagation]
 abstract: >
-  pyglenn 0.6.0 evaluates standard molar heat capacity, enthalpy and
-  entropy from NASA-9 polynomials. The Python package connects 3,795
-  temperature intervals for 2,035 species to the original NASA Glenn
-  records in a SQLite catalog. It supports calculations at fixed
-  composition and fits polynomial coefficients to heat capacity data.
-  Reference correlations for 18 species allow comparisons at specified
-  temperatures. Users can supply coefficient covariance matrices to
-  propagate uncertainty at fixed temperature.
-
+  pyglenn evaluates standard molar heat capacity, enthalpy and entropy
+  from NASA-9 coefficients. Its SQLite catalog links 3,795 temperature
+  intervals for 2,035 species to the original NASA Glenn records.
+  We verified all coefficient vectors, temperature limits and enthalpy
+  offsets against the source file. Across 18,975 evaluations with the
+  same coefficients and gas constant, the largest absolute difference
+  in heat capacity between pyglenn and Cantera was $3.10 \times 10^{-8}$ J/(mol K).
+  Comparing different correlations gave much larger differences. For
+  methane at 6000 K, the NASA-9 heat capacity exceeded the Shomate
+  value by 39.808 J/(mol K). We also examined the effect of removing
+  temperature boundaries from mixture fits and tested covariance
+  propagation with synthetic coefficient errors. The catalog supplies
+  no coefficient covariance matrices.
 ---
 
 # 1. Introduction
@@ -93,7 +99,7 @@ The bundled catalog records the Glenn value of $R$ (Table 1). For fixed
 coefficients and temperature, replacing it with the universal value
 multiplies each result by $R_{\mathrm{universal}}/R_{\mathrm{Glenn}}$.
 The change in scale is approximately $-5.70$ parts per million. This
-ratio describes the effect of the unit conversion alone.
+ratio isolates the choice of gas constant at fixed units.
 
 | Symbol | Value in J/(mol K) | Use |
 |:-------------------|-------------------:|:------------------------------------|
@@ -191,9 +197,9 @@ For a temperature sweep, `calculate_properties_range` loads the intervals
 once. Setting `strict=True` raises an exception if a temperature falls
 outside the available intervals.
 
-The lower-level `ThermoDBQuery` interface exposes `get_species_data`
-for inspecting the coefficients and `validate_database` for checking
-catalog integrity. Its polynomial evaluators return the dimensionless
+The lower-level `ThermoDBQuery` interface provides direct access to the
+catalog. Use `get_species_data` to inspect coefficients and
+`validate_database` to check integrity. The polynomial evaluators return the dimensionless
 quantities in equations (1) through (3).
 
 \Needspace{28\baselineskip}
@@ -289,7 +295,7 @@ range yields an unavailable result.
 At fixed $T$, let $J$ map the nine coefficients of the active interval
 to the vector $\mathbf{y}=(C_p^\circ,H^\circ,S^\circ)^\mathsf{T}$.
 For a coefficient covariance matrix $\Sigma_a$ supplied through
-`CoefficientModel`, linearity gives the exact covariance
+`CoefficientModel`, linearity gives the exact covariance [3]
 
 $$
 \Sigma_{\mathbf{y}}=J\Sigma_a J^\mathsf{T}.
@@ -301,7 +307,7 @@ from the catalog. The bundled catalog returns `unavailable`. Omitting
 `model` invokes the deprecated summary of historical discrepancies.
 
 With a sampling distribution and a seeded `MonteCarloConfig`, the
-calculator estimates moments across independent replicates. It divides
+calculator estimates moments across independent replicates [4]. It divides
 the sample standard deviation of the replicate estimates by the square
 root of the replicate count to estimate the Monte Carlo standard error.
 This error measures sampling precision. Increasing the number of draws
@@ -335,7 +341,7 @@ uses a synthetic covariance matrix for oxygen at 800 K.
 ## 6.1 Source records and numerical evaluation
 
 We ran `docs/audit/audit_code.py` at revision `dd770ce` of pyglenn 0.6.0
-on Windows with Python 3.12.10, NumPy 2.5.1, mpmath 1.4.1 and Cantera 3.2.0.
+on Windows with Python 3.12.10, NumPy 2.5.1, mpmath 1.4.1 [5] and Cantera 3.2.0 [6].
 The `--release` audit traced all 3,795 catalog intervals to the corresponding
 lines of the CEA input file. Both temperature bounds, the enthalpy offset
 and all nine coefficients matched in every interval. This comparison
@@ -367,7 +373,7 @@ gas constant. Table 4 measures numerical agreement for fixed input data.
 
 The NIST Chemistry WebBook correlations transcribed in
 `docs/audit/shomate_reference.json` cover 18 species and 40 temperature
-ranges [3]. We sampled 17 equally spaced temperatures in each overlap
+ranges [7]. We sampled 17 equally spaced temperatures in each overlap
 with the NASA-9 domain. Each range includes both endpoints. Shared
 endpoints therefore enter twice, with the lower fit selected at the
 join. Table 5 groups the 680 evaluations by phase and temperature.
@@ -405,7 +411,7 @@ local deviations. They do not enter Table 5.
 
 The `--gibbs` audit identified 423 pairs of adjacent condensed records
 with matching composition and a shared temperature. For 24 pairs, the
-reviewed references documented the phase sequence and transition
+reviewed sources [1, 8] documented the phase sequence and transition
 temperature. The remaining 399 pairs stayed unclassified. Both sides
 of each evaluated transition came from the Glenn coefficients at
 101325 Pa. The reference tables supplied evidence for the transition.
@@ -458,34 +464,93 @@ by the analytical standard deviations, were 0.233%, 0.251% and 0.201%.
 Each mean differed from its analytical value by less than 0.007
 propagated standard deviations.
 
-A second run in the same environment reproduced these estimates.
-The earlier release report recorded a maximum deviation of 0.49%.
-We report the reproduced maximum of 0.519% here. Both runs test
-propagation under an assumed covariance model. Estimating the uncertainty
+The [release report](https://github.com/ProfLeao/pyglenn/blob/dd770cef6bf9241dc5a3fd9c4ce011e9db8157ea/docs/source/validation.rst) recorded a maximum deviation of 0.49%.
+Repeating the simulation in the environment specified in Section 6.1
+gave the same maximum of 0.519%. The reason for the difference from
+the earlier report remains unresolved. Estimating the uncertainty
 of the original oxygen fit would require covariance data from that fit.
 
-# 7. Conclusion
+# 7. Limitations
 
-pyglenn links each set of NASA-9 coefficients to the temperature interval
-and source record from which it was read. This link allows a user to
-check the selected phase, reproduce the dimensional conversion and
-compare the result with a reference correlation where one is available.
-A quantitative uncertainty estimate for a new fit requires a model
-of its coefficient errors.
+The catalog describes individual phases over specified temperature
+intervals. A calculation at fixed composition cannot determine how
+dissociation or phase equilibrium changes that composition. Evidence
+for first-order transitions covered only 24 of the 423 candidate pairs.
+The Gibbs criterion in equation (7) therefore needs evaluation on an
+independent set of transitions.
 
----
+The Shomate comparison covers 18 species. Its sampled maxima cannot
+serve as uncertainty bounds for the 2,035 species in the catalog.
+Equation (6) accounts for coefficient errors at a specified temperature.
+Uncertainty in temperature, composition or the choice of correlation
+would require additional inputs.
 
-\Needspace{14\baselineskip}
+# 8. Conclusions
+
+The source audit recovered every coefficient vector and interval bound
+from the Glenn file. With the same inputs, pyglenn and Cantera agreed
+to within $9.00\times10^{-6}$ J/mol in enthalpy across the sampled
+temperatures. For methane at 6000 K, changing the correlation shifted
+the enthalpy increment by more than 91 kJ/mol. The distinction matters
+when selecting a reference for a high-temperature calculation.
+
+The mixture study gives a practical reason to preserve the original
+interval boundaries. Only one of seven cases met the specified tolerances
+with a single polynomial from 300 to 6000 K. All seven passed when the
+fit included a boundary at 2000 K. For other compositions, the choice of
+breakpoints requires a fresh check over the intended temperature range.
+
+## Software and data availability
+
+The [audited revision](https://github.com/ProfLeao/pyglenn/tree/dd770cef6bf9241dc5a3fd9c4ce011e9db8157ea)
+contains the source records, SQLite catalog and Shomate transcription.
+Run these commands from the repository root to reproduce the analyses.
+
+```bash
+python docs/audit/audit_code.py --release
+python docs/audit/audit_code.py --gibbs
+python docs/audit/audit_code.py --refit
+```
+
+
+Zenodo groups the archived editions
+of this paper under [doi:10.5281/zenodo.21324585](https://doi.org/10.5281/zenodo.21324585).
+
+\Needspace{24\baselineskip}
 
 ## References
 
-[1] B. J. McBride, M. J. Zehe, and S. Gordon, "NASA Glenn Coefficients for
-Calculating Thermodynamic Properties of Individual Species," NASA/TP-2002-211556,
-NASA Glenn Research Center, Cleveland, OH, September 2002.
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.65em}
 
-[2] S. Gordon and B. J. McBride, "Computer Program for Calculation of Complex
-Chemical Equilibrium Compositions and Applications," NASA RP-1311, NASA Lewis
-Research Center, Cleveland, OH, October 1994.
+[1] B. J. McBride, M. J. Zehe and S. Gordon (2002).
+[NASA Glenn Coefficients for Calculating Thermodynamic Properties of Individual Species](https://ntrs.nasa.gov/citations/20020085330).
+NASA/TP-2002-211556.
 
-[3] M. W. Chase, Jr., "NIST-JANAF Thermochemical Tables," 4th ed., J. Phys.
-Chem. Ref. Data, Monograph 9, 1998.
+[2] S. Gordon and B. J. McBride (1994).
+[Computer Program for Calculation of Complex Chemical Equilibrium Compositions and Applications. Part I. Analysis](https://ntrs.nasa.gov/citations/19950013764).
+NASA RP-1311.
+
+[3] Joint Committee for Guides in Metrology (2008).
+[Guide to the Expression of Uncertainty in Measurement](https://doi.org/10.59161/JCGM100-2008E).
+JCGM 100:2008.
+
+[4] Joint Committee for Guides in Metrology (2008).
+[Propagation of Distributions Using a Monte Carlo Method](https://doi.org/10.59161/JCGM101-2008).
+JCGM 101:2008.
+
+[5] The mpmath development team.
+[mpmath, a Python library for arbitrary-precision floating-point arithmetic](https://mpmath.org/).
+Version 1.4.1.
+
+[6] D. G. Goodwin, H. K. Moffat, I. Schoegl, R. L. Speth and B. W. Weber
+(2025). [Cantera](https://doi.org/10.5281/zenodo.17620923).
+Version 3.2.0.
+
+[7] P. J. Linstrom and W. G. Mallard, eds.
+[NIST Chemistry WebBook](https://doi.org/10.18434/T4D303).
+NIST Standard Reference Database 69.
+
+[8] M. W. Chase, Jr. (1998).
+[NIST-JANAF Thermochemical Tables](https://doi.org/10.18434/T42S31).
+Fourth edition. Journal of Physical and Chemical Reference Data, Monograph 9.
