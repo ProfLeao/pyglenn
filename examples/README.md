@@ -13,7 +13,7 @@ contains the rendered examples.
 | [02. Gaseous fuels](02_fuel_comparison.ipynb) | Compare methane, ethanol and propane from 300 to 2000 K. Plot heat capacity, its temperature derivative, the heat capacity ratio and sensible enthalpy. |
 | [03. Gas mixtures](03_mixture_properties.ipynb) | Check equivalent NASA-9 coefficients for dry air, isolate the pressure contribution to entropy and calculate combustion product properties on a mass basis. |
 | [04. NASA-9 fitting](04_fitting.ipynb) | Fit oxygen heat capacities in absolute and relative modes. Check the reference values at 298.15 K and continuity at 1000 K. |
-| [05. Uncertainty](05_uncertainty_analysis.ipynb) | Compare analytical propagation with Monte Carlo sampling at 800 K. The coefficient covariance is synthetic and serves only as an example. |
+| [05. Uncertainty](05_uncertainty_analysis.ipynb) | Compare analytical propagation and Monte Carlo sampling for oxygen with independent errors at 800 K and correlated errors at 1000 K. The coefficient covariance is synthetic and serves only as an example. |
 | [06. SQLite catalog](06_database_management.ipynb) | Rebuild the catalog from `thermo.inp`, validate it and compare oxygen properties with the packaged values. |
 | [07. Command line](07_cli_usage.ipynb) | Run `build`, `validate` and `query` to obtain a property table for gaseous ethanol. |
 
