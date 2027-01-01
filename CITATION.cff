@@ -1,0 +1,30 @@
+cff-version: 1.2.0
+message: "Please cite the Zenodo paper and report the pyglenn version used in your calculations."
+type: software
+title: pyglenn
+version: "0.6.1"
+date-released: "2027-01-01"
+commit: "b904bc212a03a3334aad43c4d5d00960f7788e7e"
+repository-code: "https://github.com/ProfLeao/pyglenn"
+url: "https://github.com/ProfLeao/pyglenn/releases/tag/v0.6.1"
+license: MIT
+authors:
+  - family-names: "Gonçalves Leão Junior"
+    given-names: Reginaldo
+    affiliation: "Instituto Federal de Minas Gerais - Campus Arcos"
+    orcid: "https://orcid.org/0000-0002-3596-2256"
+preferred-citation:
+  type: software
+  title: "pyglenn: A Python Toolkit for Thermochemical Properties Calculation from NASA Polynomials"
+  authors:
+    - family-names: "Gonçalves Leão Junior"
+      given-names: Reginaldo
+      affiliation: "Instituto Federal de Minas Gerais - Campus Arcos"
+      orcid: "https://orcid.org/0000-0002-3596-2256"
+  version: "0.6.1"
+  year: 2027
+  month: 1
+  publisher:
+    name: Zenodo
+  doi: "10.5281/zenodo.25869959"
+  url: "https://zenodo.org/records/25869959"

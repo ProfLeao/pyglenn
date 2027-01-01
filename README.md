@@ -3,6 +3,7 @@
 [![CI](https://github.com/ProfLeao/pyglenn/actions/workflows/ci.yml/badge.svg)](https://github.com/ProfLeao/pyglenn/actions/workflows/ci.yml)
 [![Docs](https://github.com/ProfLeao/pyglenn/actions/workflows/docs.yml/badge.svg)](https://profleao.github.io/pyglenn)
 [![PyPI](https://img.shields.io/pypi/v/pyglenn.svg)](https://pypi.org/project/pyglenn/)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25869959.svg)](https://doi.org/10.5281/zenodo.25869959)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](https://opensource.org/licenses/MIT)
 
 pyglenn evaluates Cp(T), H°(T) and S°(T) from NASA-9 polynomials. The SQLite catalog ships with the package and can be rebuilt from a fixed-width `thermo.inp` file.
@@ -178,28 +179,30 @@ connection. Missing or unusable metadata triggers the `R_UNIVERSAL` fallback.
 
 ## Citing
 
-Record the installed version and the DOI of the archive used for the
-calculation. For an unreleased checkout, include the Git commit and the
-source of any custom database. The following BibTeX entry identifies the
-July 2026 archive. The [Zenodo collection](https://doi.org/10.5281/zenodo.21324585)
-lists the archived editions of the paper. For the 0.6.1 calculation,
-record the package version separately from the paper DOI.
+For calculations with [pyglenn v0.6.1](https://github.com/ProfLeao/pyglenn/tree/v0.6.1),
+cite the [paper on Zenodo](https://doi.org/10.5281/zenodo.25869959).
+The DOI identifies the deposited PDF. Report the software version you
+ran and the source of any custom database. For an unreleased checkout,
+include the Git commit.
+
+[Download BibTeX](docs/paper_zenodo/citing-zenodo.bib) · [Citation metadata](CITATION.cff) · [Read the paper](docs/paper_zenodo/paper.pdf)
 
 ```bibtex
-@software{goncalves_leao_junior_2026_21324586,
+@software{goncalves_leao_junior_2027_25869959,
   author    = {Gonçalves Leão Junior, Reginaldo},
-  title     = {pyglenn: A Python Toolkit for Thermochemical
-               Properties Calculation from NASA Polynomials},
-  month     = jul,
-  year      = 2026,
+  title     = {{pyglenn}: A Python Toolkit for Thermochemical
+               Properties Calculation from {NASA} Polynomials},
+  version   = {0.6.1},
+  year      = {2027},
+  month     = jan,
   publisher = {Zenodo},
-  doi       = {10.5281/zenodo.21324586},
-  url       = {https://doi.org/10.5281/zenodo.21324586},
+  doi       = {10.5281/zenodo.25869959},
+  url       = {https://doi.org/10.5281/zenodo.25869959}
 }
 ```
 
-A PDF of the paper is available at
-[`docs/paper_zenodo/paper.pdf`](docs/paper_zenodo/paper.pdf).
+The [Zenodo collection](https://doi.org/10.5281/zenodo.21324585) lists
+all archived editions of the paper.
 
 ## Requirements
 

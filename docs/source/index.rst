@@ -77,24 +77,20 @@ Download the one-page quick reference:
 Citing
 ======
 
-Cite the archive corresponding to the version used. Include the Git
-commit for an unreleased checkout and identify any custom dataset.
+For calculations with `pyglenn v0.6.1 <https://github.com/ProfLeao/pyglenn/tree/v0.6.1>`_,
+cite the `paper on Zenodo <https://doi.org/10.5281/zenodo.25869959>`_.
+The DOI identifies the deposited PDF. Report the software version you
+ran and the source of any custom database. For an unreleased checkout,
+include the Git commit.
+
+:download:`Download BibTeX <../paper_zenodo/citing-zenodo.bib>` ·
+:download:`Read the paper <../paper_zenodo/paper.pdf>`
+
+.. literalinclude:: ../paper_zenodo/citing-zenodo.bib
+   :language: bibtex
+
 The `Zenodo collection <https://doi.org/10.5281/zenodo.21324585>`_
-lists editions of the paper. Report the installed package version
-separately. The entry below describes the July 2026 archive.
-
-.. code-block:: bibtex
-
-   @software{goncalves_leao_junior_2026_21324586,
-     author    = {Gonçalves Leão Junior, Reginaldo},
-     title     = {pyglenn: A Python Toolkit for Thermochemical
-                  Properties Calculation from NASA Polynomials},
-     month     = jul,
-     year      = 2026,
-     publisher = {Zenodo},
-     doi       = {10.5281/zenodo.21324586},
-     url       = {https://doi.org/10.5281/zenodo.21324586},
-   }
+lists all archived editions of the paper.
 
 ----
 
