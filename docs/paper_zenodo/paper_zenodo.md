@@ -164,89 +164,171 @@ The 40 Shomate ranges cover 18 species. The legacy summaries cover all
 a covariance matrix for the NASA-9 coefficients. The covariance table
 in the distributed catalog is empty.
 
-# 4. Python API
+# 4. Python API and computational methods
 
-The primary interface is the `ThermochemicalCalculator` class, which supports
-the context-manager protocol for automatic resource management:
+## 4.1 Species and temperature intervals
+
+The following calculation uses the packaged catalog. An exact search
+selects gaseous carbon dioxide and excludes names that contain the same
+substring. The context manager closes the connection on exit.
 
 ```python
 from pyglenn import ThermochemicalCalculator
 
 with ThermochemicalCalculator() as calc:
-    species = calc.get_available_species("CO2", exact_match=True)
-    props = calc.calculate_properties(species[0].id, 1000.0)
-    print(f"Cp = {props.cp:.2f} J/(mol·K)")
-    print(f"H° = {props.h_relative:.1f} J/mol")
-    print(f"S° = {props.s:.3f} J/(mol·K)")
+    co2 = calc.get_available_species("CO2", exact_match=True)[0]
+    props = calc.calculate_properties(co2.id, 1000.0)
+    print(f"Cp = {props.cp:.2f} J/(mol K)")
+    print(f"H = {props.h_relative:.1f} J/mol")
+    print(f"S = {props.s:.3f} J/(mol K)")
 ```
 
-No explicit database path is required; the package ships with a pre-built,
-integrity-validated `thermo.db`. Users may supply a custom database file, and
-legacy databases without the `metadata` table are migrated automatically on
-connection (the additive metadata table is created; thermochemical rows are
-never modified).
+Despite its historical name, `h_relative` holds the standard molar
+enthalpy on the catalog reference scale. For the energy required to heat
+one mole of this gas from 298.15 to 1000 K at constant pressure,
+`h_sensible_to` gives the enthalpy increment of 33.400 kJ/mol.
+For a temperature sweep, `calculate_properties_range` loads the intervals
+once. Setting `strict=True` raises an exception if a temperature falls
+outside the available intervals.
 
-Key methods include:
+The lower-level `ThermoDBQuery` interface exposes `get_species_data`
+for inspecting the coefficients and `validate_database` for checking
+catalog integrity. Its polynomial evaluators return the dimensionless
+quantities in equations (1) through (3).
 
-- `calculate_properties(species_id, T) -> ThermoProperties`, scalar
-  evaluation at a single temperature;
-- `calculate_properties_range(species_id, temps, strict=False) ->
-  list[ThermoProperties]`, bulk evaluation that loads the species intervals
-  once and evaluates all temperatures in memory (preserving input order);
-- `uncertainty(species_id, T) -> dict`, the per-species error budget with the
-  mean Cp bias, its two-sigma spread, and the data source (`nist-janaf` or
-  `extrapolated`);
-- `h_sensible_to(species_id, T, t_ref=298.15)`,
-  `dcp_dt(species_id, T)` (analytical derivative of Cp), and
-  `gamma(species_id, T)` (Cp/Cv ratio);
-- `mixture_properties(mixture, T, strict=True) -> MixedProperties`,
-  mole-fraction-weighted properties of a fixed-composition mixture, on both
-  molar and mass basis;
-- `calculate_formation_enthalpy(species_id)` and
-  `calculate_enthalpy_change(species_id, T1, T2)`;
-- `get_available_species(pattern, exact_match=False, phase_detail=None)`,
-  `find_species(...)`,
-  and `list_all_species(phase_detail=None)` for species searches.
-  Use `get_species_info()`, `get_species_data()`, and `get_statistics()` for
-  database introspection, with `phase_detail` accepting `gas`, `liquid`, or
-  `solid`;
-- `validate_database()`, integrity checks (foreign keys, one coefficient set
-  per interval, no orphan rows, ordered bounds, `num_intervals` agreement,
-  semantic guards), used by the rebuild toolchain and the CLI.
+\Needspace{28\baselineskip}
 
-Coefficient fitting is provided by the module-level functions
-`fit_nasa7(...)` (single interval) and `fit_nasa7_multi(...)` (multiple
-intervals with Cp and derivative continuity at each breakpoint).
+## 4.2 Fitting heat capacity data
 
-Errors are reported through a formal exception hierarchy:
-`ThermoCalcError` (base), `DatabaseNotConnectedError`,
-`CompositionError` (invalid mixture composition),
-`SpeciesNotFoundError` (carrying the requested `species_id`), and
-`TemperatureOutOfRangeError` (carrying the requested temperature, species
-name, and the valid interval bounds).
+The module functions `fit_nasa9` and `fit_nasa9_multi` estimate heat
+capacity coefficients by least squares. The example below samples
+oxygen from the catalog. It fits a single interval in relative mode
+and two intervals in absolute mode using the same low-temperature data.
 
-# 5. Command-Line Interface
+```python
+import numpy as np
+from pyglenn import ThermochemicalCalculator, fit_nasa9, fit_nasa9_multi
 
-pyglenn ships a CLI for rapid inspection and maintenance:
+with ThermochemicalCalculator() as calc:
+    o2 = calc.get_available_species("O2", exact_match=True)[0]
+    T = np.linspace(200.0, 2000.0, 91)
+    rows = calc.calculate_properties_range(o2.id, T, strict=True)
+    cp = np.array([row.cp for row in rows])
+    ref = calc.calculate_properties(o2.id, 298.15)
+
+low = T <= 1000.0
+relative = fit_nasa9(T[low], cp[low], mode="relative", t_ref=298.15)
+absolute = fit_nasa9_multi(
+    T, cp, breakpoints=[1000.0], mode="absolute",
+    t_ref=298.15, h_ref=ref.h_relative, s_ref=ref.s,
+)
+```
+
+The two-interval fit constrains $C_p^\circ$ and its first temperature
+derivative to agree at 1000 K. The enthalpy and entropy anchors fix the
+integration constants in the interval containing 298.15 K. Propagation
+to adjacent intervals preserves continuity of both integrals. These
+constraints apply to a polynomial join within one phase. Applying them
+across a first-order transition would suppress the latent heat.
+
+For compatibility, version 0.6.x still accepts the deprecated aliases
+`fit_nasa7` and `fit_nasa7_multi` and calls that omit the fitting mode.
+
+## 4.3 Fixed composition and gas mixing
+
+For mole fractions $x_i$, `mixture_properties` returns weighted
+standard-state properties on molar and mass bases. Since equations
+(1) through (3) are linear in the coefficients, `mixture_coefficients`
+can combine the coefficient vectors exactly on each interval of the
+common temperature domain. It retains the component boundaries by default.
+If a proposed grid removes a required boundary, strict mode rejects it.
+Otherwise the calculator attempts a refit and checks the errors in all
+three properties at sampled temperatures. Passing these checks gives
+no bound between sample points.
+
+For ideal gases, `ideal_gas_mixture_properties` includes the entropy
+of mixing and the effect of total pressure $P$ in pascals. With
+$P^\circ=10^5$ Pa, the molar entropy is
+
+$$
+S(T,P)=\sum_i x_i S_i^\circ(T)
+       -R_{\mathrm{ref}}\sum_{x_i>0}x_i\ln x_i
+       -R_{\mathrm{ref}}\ln(P/P^\circ).
+\tag{5}
+$$
+
+For example, doubling the pressure at fixed temperature and composition
+reduces the molar entropy by $R_{\mathrm{ref}}\ln 2$. The molar enthalpy
+and heat capacity remain unchanged.
+
+## 4.4 Phase records and transition evidence
+
+The builder derives `phase_detail` from the gas or condensed phase code
+and the liquid marker `(L)` in the species name. This classification
+describes the source entry. It cannot predict the stable phase at a
+specified temperature and pressure.
+
+The calculator exposes source blocks through `phase_records`.
+The method `phase_transitions` distinguishes joins within a block from
+boundaries between blocks. For documented first-order transitions in
+the Glenn dataset at 101325 Pa, the calculator checks that the
+compositions match and evaluates both branches at the transition
+temperature $T_t$. With differences taken from the lower to the upper
+branch, the Gibbs residual is $\Delta H-T_t\Delta S$. It measures
+consistency at the documented boundary. The API assigns no universal
+acceptance threshold and withholds jumps when evidence is insufficient.
+
+## 4.5 Reference differences and uncertainty
+
+At a specified temperature, `discrepancy` subtracts the Shomate value
+from the NASA-9 result. Each correlation supplies its own enthalpy
+reference at 298.15 K. The comparison uses the increments from that
+temperature. A missing reference or a temperature outside the Shomate
+range yields an unavailable result.
+
+At fixed $T$, let $J$ map the nine coefficients of the active interval
+to the vector $\mathbf{y}=(C_p^\circ,H^\circ,S^\circ)^\mathsf{T}$.
+For a coefficient covariance matrix $\Sigma_a$ supplied through
+`CoefficientModel`, linearity gives the exact covariance
+
+$$
+\Sigma_{\mathbf{y}}=J\Sigma_a J^\mathsf{T}.
+\tag{6}
+$$
+
+Calling `uncertainty` with `model=None` requests a documented matrix
+from the catalog. The bundled catalog returns `unavailable`. Omitting
+`model` invokes the deprecated summary of historical discrepancies.
+
+With a sampling distribution and a seeded `MonteCarloConfig`, the
+calculator estimates moments across independent replicates. It divides
+the sample standard deviation of the replicate estimates by the square
+root of the replicate count to estimate the Monte Carlo standard error.
+This error measures sampling precision. Increasing the number of draws
+leaves the assumed coefficient covariance unchanged.
+
+# 5. Command-line interface
+
+The following commands use a scratch directory containing a copy of
+`thermo.inp`. The output path refers to a new database. The metadata
+command also works on older catalogs that lack the metadata table.
 
 ```bash
-# Build or rebuild the database from thermo.inp
-pyglenn build -i thermo.inp -o thermo.db
-
-# Query a species
-pyglenn query -s O2
-
-# Ensure an existing database carries the canonical dataset metadata
-pyglenn migrate-metadata -d thermo.db
-
-# Run read-only integrity checks
-pyglenn validate -d thermo.db
+pyglenn build -i thermo.inp -o example.db
+pyglenn migrate-metadata -d example.db
+pyglenn validate -d example.db
+pyglenn query -d example.db -s C2H5OH
 ```
 
-The `build` subcommand is needed only when users modify the source
-`thermo.inp` or wish to regenerate a database. A reproducible rebuild script
-(`scripts/rebuild_database.py`) rebuilds into a temporary file, validates it,
-and atomically replaces the bundled asset only after every release gate passes.
+Check the validation report for `Valid: True`. In version 0.6.0 a failed
+validation can still return a zero exit status. The query matches both
+gaseous and liquid ethanol and prints properties for the first match.
+The heading identifies gaseous ethanol in this example.
+
+The [seven example notebooks](https://profleao.github.io/pyglenn/examples.html)
+provide executable calculations for the Python and command-line interfaces.
+Notebook 04 compares both fitting modes on identical grids. Notebook 05
+uses a synthetic covariance matrix for oxygen at 800 K.
 
 # 6. Validation
 
@@ -295,6 +377,8 @@ A quantitative uncertainty estimate for a new fit requires a model
 of its coefficient errors.
 
 ---
+
+\Needspace{14\baselineskip}
 
 ## References
 
