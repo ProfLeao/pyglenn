@@ -2,13 +2,14 @@
 title: "pyglenn: A Python Toolkit for Thermochemical Properties Calculation from NASA Polynomials"
 author: "Dr. Reginaldo G. Leão Jr."
 date: "January 2027"
-software-version: "0.6.1"
+software-version: "0.6.2"
 keywords: [pyglenn, NASA-9, thermochemistry, heat capacity, phase transitions, uncertainty propagation]
 abstract: >
-  pyglenn 0.6.1 evaluates standard molar heat capacity, enthalpy and entropy
+  pyglenn 0.6.2 evaluates standard molar heat capacity, enthalpy and entropy
   from NASA-9 coefficients. Its SQLite catalog links 3,795 temperature
   intervals for 2,035 species to the original NASA Glenn records.
-  We verified all coefficient vectors, temperature limits and enthalpy
+  Case-sensitive searches by full name and phase recovered all 2,035
+  catalog identifiers. We verified all coefficient vectors, temperature limits and enthalpy
   offsets against the source file. Across 18,975 evaluations with the
   same coefficients and gas constant, the largest absolute difference
   in heat capacity between pyglenn and Cantera was $3.10 \times 10^{-8}$ J/(mol K).
@@ -16,7 +17,7 @@ abstract: >
   methane at 6000 K, the NASA-9 heat capacity exceeded the Shomate
   value by 39.808 J/(mol K). We also examined the effect of removing
   temperature boundaries from mixture fits and tested covariance
-  propagation with synthetic coefficient errors. With the new normal sampler,
+  propagation with synthetic coefficient errors. With the 0.6.1 normal sampler,
   the relative deviations of the sampled standard deviations agreed
   to six decimal places when expressed as percentages across six
   numerical configurations.
@@ -159,7 +160,7 @@ source file.
 | `coefficient_covariances` | Optional covariance matrices by source interval |
 | `species_uncertainty` | Legacy summaries by species |
 
-: SQLite catalog shared by pyglenn 0.6.0 and 0.6.1.
+: SQLite catalog shared by pyglenn 0.6.0 through 0.6.2.
 
 A species name can occur in more than one source block. Keeping the
 2,085 blocks separately allows the reader to recover the provenance
@@ -176,15 +177,18 @@ in the distributed catalog is empty.
 
 ## 4.1 Species and temperature intervals
 
-The following calculation uses the packaged catalog. An exact search
-selects gaseous carbon dioxide and excludes names that contain the same
-substring. The context manager closes the connection on exit.
+By default, an exact search for `Co` returns both carbon monoxide
+(`CO`) and cobalt (`Co`) in the gas phase. Version 0.6.2 adds
+`case_sensitive=True` for exact and substring searches. The following
+calculation requires a single record for gaseous carbon dioxide.
 
 ```python
 from pyglenn import ThermochemicalCalculator
 
 with ThermochemicalCalculator() as calc:
-    co2 = calc.get_available_species("CO2", exact_match=True)[0]
+    (co2,) = calc.get_available_species(
+        "CO2", exact_match=True, case_sensitive=True, phase_detail="gas"
+    )
     props = calc.calculate_properties(co2.id, 1000.0)
     print(f"Cp = {props.cp:.2f} J/(mol K)")
     print(f"H = {props.h_relative:.1f} J/mol")
@@ -218,7 +222,9 @@ import numpy as np
 from pyglenn import ThermochemicalCalculator, fit_nasa9, fit_nasa9_multi
 
 with ThermochemicalCalculator() as calc:
-    o2 = calc.get_available_species("O2", exact_match=True)[0]
+    (o2,) = calc.get_available_species(
+        "O2", exact_match=True, case_sensitive=True, phase_detail="gas"
+    )
     T = np.linspace(200.0, 2000.0, 91)
     rows = calc.calculate_properties_range(o2.id, T, strict=True)
     cp = np.array([row.cp for row in rows])
@@ -329,7 +335,7 @@ pyglenn query -d example.db -s C2H5OH
 ```
 
 Check the validation report for `Valid: True`. A failed validation can
-still return a zero exit status. The query matches both
+still return a zero exit status. The query ignores case, matches both
 gaseous and liquid ethanol and prints properties for the first match.
 The heading identifies gaseous ethanol in this example.
 
@@ -348,6 +354,13 @@ NumPy 2.5.1, mpmath 1.4.1 [5] and Cantera 3.2.0 [6]. Revision
 with the 0.6.1 sampler at revision `3360a87` reproduced the numerical
 and Shomate comparisons in Sections 6.1 and 6.2. Section 6.5 reports
 the changes in the Monte Carlo estimates.
+
+In 0.6.2, five gas-phase pairs matched the same case-insensitive query:
+CO and Co, CO+ and Co+, CS and Cs, CS2 and Cs2, and SN and Sn.
+Exact, case-sensitive searches by name and phase recovered the original
+ID for each of the 1,266 gases, 296 liquids and 473 solids. The Shomate
+audit now requires a unique match by case-sensitive name and reference
+phase (gas or condensed).
 The `--release` audit traced all 3,795 catalog intervals to the corresponding
 lines of the CEA input file. Both temperature bounds, the enthalpy offset
 and all nine coefficients matched in every interval. This comparison
@@ -543,13 +556,14 @@ breakpoints requires a fresh check over the intended temperature range.
 
 ## Software and data availability
 
-The [0.6.1 sampler revision](https://github.com/ProfLeao/pyglenn/tree/3360a8795a252fc6e9fd74be840a1781821f2c83)
-contains the corrected implementation, the source records, the SQLite
-catalog and the Shomate transcription. The [0.6.0 baseline](https://github.com/ProfLeao/pyglenn/tree/dd770cef6bf9241dc5a3fd9c4ce011e9db8157ea)
+The [0.6.2 revision](https://github.com/ProfLeao/pyglenn/tree/fe3f87303cec19281fdd73ef45d608e880c8e7c4)
+contains the species lookup tests, audit scripts, source records, SQLite
+catalog and Shomate transcription. The [0.6.0 baseline](https://github.com/ProfLeao/pyglenn/tree/dd770cef6bf9241dc5a3fd9c4ce011e9db8157ea)
 retains the earlier sampling method. Run the following commands from
 the repository root with the corresponding checkout on the Python path.
 
 ```bash
+python -m pytest tests/test_species_lookup.py
 python docs/audit/audit_code.py --release
 python docs/audit/audit_code.py --gibbs
 python docs/audit/audit_code.py --refit
