@@ -14,7 +14,9 @@ From the repository root, specify the database path for the CLI.
 Without ``-d`` the command looks for ``thermo.db`` in the current
 directory. It prints properties for the first substring match. Check the
 species name and the connection message, since a failed connection can
-still return exit status zero.
+still return exit status zero. The CLI ignores case, so a query for
+``Co`` can display properties for ``CO``. Use the Python API when
+capitalization determines the species.
 
 Building a separate database
 ============================
@@ -67,13 +69,33 @@ result can give you a molecular weight of 28.0101 instead of 58.9332.
        )
        assert cobalt.name == 'Co'
 
-Since 0.6.2, ``case_sensitive=True`` preserves capitalization in both
-search modes. With ``exact_match=True``, the full name must match.
-Otherwise the calculator looks for a literal substring in the name or
-formula. For example, a search for ``Co`` also finds ``Co+``. A filtered
-search returns up to 20 records, with full name matches first, or an
-empty list if nothing matches. Unpacking a single record as above raises
-``ValueError`` if the result count differs from one.
+In 0.6.2 and later, the two flags control separate aspects of the search.
+Both default to ``False``.
+
+.. list-table:: Searching for ``Co`` in the gas phase
+   :header-rows: 1
+   :widths: 20 24 56
+
+   * - ``exact_match``
+     - ``case_sensitive``
+     - Matches
+   * - False
+     - False
+     - Name or formula contains the text in any case, including CO and Co.
+   * - False
+     - True
+     - Name or formula contains literal Co, as in Co and Co+.
+   * - True
+     - False
+     - Full name matches CO or Co.
+   * - True
+     - True
+     - Full name matches Co only.
+
+A nonempty search returns up to 20 records, with full name matches
+first. An unmatched query returns an empty list. Unpacking a single
+record as above raises ``ValueError`` if the result count differs from one.
+Omit the search text to list all records in the selected phase.
 
 Using the Calculator
 ====================

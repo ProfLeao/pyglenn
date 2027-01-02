@@ -90,6 +90,19 @@ closes the connection after the query. The database method
        for interval in data.intervals:
            print(interval.temp_min, interval.temp_max, interval.coefficients.a1)
 
+How SQLite matches species
+==========================
+
+For an exact search, SQLite compares ``UPPER(name)`` with ``UPPER(?)`` by
+default. With ``case_sensitive=True``, the query uses
+``name COLLATE BINARY = ?``. SQLite can then use the existing unique
+index on ``species.name`` to find the record directly.
+
+Substring searches check both name and formula. The default SQL
+``LIKE`` pattern treats ``%`` and ``_`` as wildcards. A case-sensitive
+search uses ``instr`` and treats those characters literally. The phase
+filter applies before SQLite limits results to 20 rows.
+
 Gas Constants
 =============
 

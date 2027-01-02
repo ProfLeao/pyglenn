@@ -66,6 +66,7 @@ Features
 - SQLite database bundled with 2,035 species, 3,795 temperature intervals
 - Mixture properties (molar and mass basis) for a fixed composition
 - Temperature-specific Shomate differences for 18 species and fixed-temperature covariance propagation
+- Exact and substring searches with optional case sensitivity
 - Phase filtering (gas, liquid, solid) via ``phase_detail``
 - Analytical :math:`dC_p/dT` and :math:`C_p/C_v` (:math:`\gamma`)
 - CLI interface for quick lookups
