@@ -1,4 +1,4 @@
-# pyglenn 0.6.1 | Quick reference
+# pyglenn 0.6.2 | Quick reference
 
 Python 3.10+ and NumPy 1.21+  ·  2,035 species  ·  3,795 intervals
 
@@ -15,15 +15,15 @@ pyglenn query -d src/pyglenn/data/thermo.db -s O2
 
 ## Species and properties
 
-Use exact names for reproducible lookups. The context manager opens the
-bundled database and closes it after the calculation.
+Use both flags to distinguish cobalt (Co) from carbon monoxide
+(CO). Add phase_detail to select a specific phase.
 
 ```python
 from pyglenn import ThermochemicalCalculator
 
 with ThermochemicalCalculator() as calc:
     co2 = calc.get_available_species(
-        'CO2', exact_match=True
+        'CO2', exact_match=True, case_sensitive=True
     )[0]
     sid = co2.id
     p = calc.calculate_properties(sid, 1000.)
@@ -64,7 +64,7 @@ from pyglenn import Mixture, ThermochemicalCalculator
 with ThermochemicalCalculator() as calc:
     n, o = [
         calc.get_available_species(
-            name, exact_match=True
+            name, exact_match=True, case_sensitive=True
         )[0].id for name in ('N2', 'O2')
     ]
     air = Mixture(((n, 0.79), (o, 0.21)))
@@ -89,7 +89,7 @@ from pyglenn import ThermochemicalCalculator
 
 with ThermochemicalCalculator() as calc:
     sid = calc.get_available_species(
-        'CH4', exact_match=True
+        'CH4', exact_match=True, case_sensitive=True
     )[0].id
     d = calc.discrepancy(sid, 1000.)
     print(d.delta_cp, d.reason)
