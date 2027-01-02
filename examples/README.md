@@ -9,7 +9,7 @@ contains the rendered examples.
 
 | Notebook | Calculation |
 | --- | --- |
-| [01. Species and phases](01_basic_usage.ipynb) | Calculate the enthalpy needed to heat CO₂ to 1000 K. Inspect the phase records and transitions of iron. |
+| [01. Species and phases](01_basic_usage.ipynb) | Distinguish CO from Co. Calculate the enthalpy needed to heat CO₂ to 1000 K. Inspect the phase records and transitions of iron. |
 | [02. Gaseous fuels](02_fuel_comparison.ipynb) | Compare methane, ethanol and propane from 300 to 2000 K. Plot heat capacity, its temperature derivative, the heat capacity ratio and sensible enthalpy. |
 | [03. Gas mixtures](03_mixture_properties.ipynb) | Check equivalent NASA-9 coefficients for dry air, isolate the pressure contribution to entropy and calculate combustion product properties on a mass basis. |
 | [04. NASA-9 fitting](04_fitting.ipynb) | Fit oxygen heat capacities in absolute and relative modes. Check the reference values at 298.15 K and continuity at 1000 K. |
