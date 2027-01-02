@@ -256,17 +256,19 @@ class ThermochemicalCalculator:
         search_pattern: str = '',
         exact_match: bool = False,
         phase_detail: str | None = None,
+        case_sensitive: bool = False,
     ) -> list[SpeciesInfo]:
         """
         Return a list of available species, optionally filtered by name.
 
         Args:
             search_pattern: Optional substring to filter species names.
-            exact_match: If True, use case-insensitive exact match
-                         (e.g. ``'N2'`` returns only N2, not Be3N2).
-                         Defaults to False (substring search) for
-                         backward compatibility.
+            exact_match: Match the full species name instead of searching
+                for a substring in the name or formula.
             phase_detail: Optional 'gas'|'liquid'|'solid' filter.
+            case_sensitive: Respect capitalization (e.g. CO and Co). Defaults
+                to False. Case-sensitive substring searches treat the
+                search text literally.
 
         Returns:
             List of SpeciesInfo with id, name, phase, phase_detail,
@@ -278,7 +280,10 @@ class ThermochemicalCalculator:
 
         if search_pattern:
             return self.db.find_species(
-                search_pattern, exact_match=exact_match, phase_detail=phase_detail
+                search_pattern,
+                exact_match=exact_match,
+                phase_detail=phase_detail,
+                case_sensitive=case_sensitive,
             )
 
         return self.db.list_all_species(phase_detail=phase_detail)

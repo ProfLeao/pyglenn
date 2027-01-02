@@ -672,14 +672,18 @@ class ThermoDBQuery:
         name: str,
         exact_match: bool = False,
         phase_detail: str | None = None,
+        case_sensitive: bool = False,
     ) -> list[SpeciesInfo]:
         """Find species by name, optionally filtered by phase_detail.
 
         Args:
             name: Search pattern.
-            exact_match: If True, use case-insensitive exact match.
-                         If False (default), use substring match (LIKE).
+            exact_match: Match the full species name instead of searching
+                for a substring in the name or formula.
             phase_detail: Optional 'gas'|'liquid'|'solid' filter.
+            case_sensitive: Respect capitalization (e.g. CO and Co). Defaults
+                to False. Case-sensitive substring searches treat the
+                search text literally.
 
         Returns:
             List of matching SpeciesInfo (max 20).
@@ -689,38 +693,38 @@ class ThermoDBQuery:
 
         detail_clause = ' AND phase_detail = ?' if phase_detail is not None else ''
 
+        exact = (
+            'name COLLATE BINARY = ?' if case_sensitive else 'UPPER(name) = UPPER(?)'
+        )
+        params: list[str] = []
         if exact_match:
-            params: tuple = (name,) if phase_detail is None else (name, phase_detail)
-            self.cursor.execute(
-                f"""
-                SELECT id, name, formula, phase, phase_detail, molecular_weight,
-                       heat_of_formation_298K, num_intervals, comments
-                FROM species
-                WHERE UPPER(name) = UPPER(?){detail_clause}
-                ORDER BY name
-                LIMIT 20
-                """,
-                params,
-            )
+            condition = exact
+            params.append(name)
+        elif case_sensitive:
+            condition = '(instr(name, ?) > 0 OR instr(formula, ?) > 0)'
+            params.extend([name, name])
         else:
-            params = (
-                (f'%{name}%', f'%{name}%', name)
-                if phase_detail is None
-                else (f'%{name}%', f'%{name}%', phase_detail, name)
-            )
-            self.cursor.execute(
-                f"""
-                SELECT id, name, formula, phase, phase_detail, molecular_weight,
-                       heat_of_formation_298K, num_intervals, comments
-                FROM species
-                WHERE (name LIKE ? OR formula LIKE ?){detail_clause}
-                ORDER BY
-                    CASE WHEN UPPER(name) = UPPER(?) THEN 0 ELSE 1 END,
-                    name
-                LIMIT 20
-                """,
-                params,
-            )
+            condition = '(name LIKE ? OR formula LIKE ?)'
+            params.extend([f'%{name}%', f'%{name}%'])
+
+        if phase_detail is not None:
+            params.append(phase_detail)
+        order = 'name'
+        if not exact_match:
+            order = f'CASE WHEN {exact} THEN 0 ELSE 1 END, name'
+            params.append(name)
+
+        self.cursor.execute(
+            f"""
+            SELECT id, name, formula, phase, phase_detail, molecular_weight,
+                   heat_of_formation_298K, num_intervals, comments
+            FROM species
+            WHERE {condition}{detail_clause}
+            ORDER BY {order}
+            LIMIT 20
+            """,
+            params,
+        )
 
         return [SpeciesInfo.from_mapping(row) for row in self.cursor.fetchall()]
 
