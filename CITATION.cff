@@ -2,11 +2,9 @@ cff-version: 1.2.0
 message: "Please cite the Zenodo paper and report the pyglenn version used in your calculations."
 type: software
 title: pyglenn
-version: "0.6.1"
-date-released: "2027-01-01"
-commit: "b904bc212a03a3334aad43c4d5d00960f7788e7e"
+version: "0.6.2"
 repository-code: "https://github.com/ProfLeao/pyglenn"
-url: "https://github.com/ProfLeao/pyglenn/releases/tag/v0.6.1"
+url: "https://profleao.github.io/pyglenn/"
 license: MIT
 authors:
   - family-names: "Gonçalves Leão Junior"

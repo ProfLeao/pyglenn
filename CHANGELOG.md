@@ -5,6 +5,16 @@ All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the versioning follows [SemVer](https://semver.org/).
 
+## [0.6.2] - Unreleased
+
+### Added
+
+- `get_available_species` and `find_species` accept `case_sensitive=True`
+  for exact and substring searches. Combine it with `exact_match=True`
+  and `phase_detail='gas'` to select cobalt (`Co`) without matching
+  carbon monoxide (`CO`). Searches still ignore case by default.
+  [Issue #11](https://github.com/ProfLeao/pyglenn/issues/11)
+
 ## [0.6.1] - 2027-01-01
 
 ### Added

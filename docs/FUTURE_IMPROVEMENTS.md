@@ -5,6 +5,14 @@ escopo definido. Itens de baixa prioridade não bloqueiam a release corrente.
 
 ---
 
+## 0.6.2 | Identificação de espécies
+
+O commit `d0395e1` implementou a busca sensível a maiúsculas e minúsculas
+da [issue #11](https://github.com/ProfLeao/pyglenn/issues/11). A busca
+exata com `case_sensitive=True` e filtro de fase recuperou os 2.035
+identificadores originais. A [validação](source/validation.rst) descreve
+os cinco pares ambíguos e o teste de regressão.
+
 ## 0.6.1 | Reprodutibilidade da amostragem normal
 
 Implementada em `3360a87`. A raiz quadrada principal da matriz de correlação
@@ -298,14 +306,15 @@ Estado: não fazer
 - `EXPLAIN QUERY PLAN` confirma: a consulta de intervalo usa
   `SEARCH ... USING INDEX sqlite_autoindex_temperature_intervals_1
   (species_id=?)`, não SCAN.
-- `find_species` (exato e substring) faz SCAN porque `UPPER(name)` e
-  `LIKE '%…%'` impedem o uso do índice, um índice simples sobre `name` não
-  resolveria; só um índice funcional `ON species(UPPER(name))` teria efeito.
+- Na versão 0.6.2, a busca exata com `case_sensitive=True` usa o índice
+  existente (`SEARCH ... USING INDEX sqlite_autoindex_species_1 (name=?)`).
+  A busca exata padrão com `UPPER(name)` ainda percorre o índice inteiro
+  (`SCAN`). Buscas por trechos com `LIKE '%…%'` ou `instr` exigem varredura.
 
 ### Decisão
 
 - Não criar os índices propostos (redundantes com os autoíndices).
-- Nada a documentar, a doc legada que sugeria os índices foi removida.
+- O [guia do banco](source/database.rst) descreve os modos de busca.
 - Opcional (micro-otimização para 2.035 linhas):
   `CREATE INDEX idx_species_name_upper ON species(UPPER(name));`, baixo valor.
 

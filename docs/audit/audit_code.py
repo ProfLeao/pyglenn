@@ -42,6 +42,11 @@ import numpy as np
 
 from pyglenn import ThermochemicalCalculator, ThermoDBBuilder
 
+if __name__ == '__main__' and not __package__:
+    from species_lookup import audit_species
+else:
+    from docs.audit.species_lookup import audit_species
+
 # ── Script directory (all outputs go here) ────────────────────────────────
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -123,15 +128,7 @@ def collect_data() -> dict[str, dict[str, Any]]:
             log.info('▶ Processing %s (%s)', py_name, plot_label)
             results[py_name] = {}
 
-            found = calc.get_available_species(py_name, exact_match=True)
-            # Filter by phase in case multiple phases exist (e.g. gas + liquid)
-            target = next(
-                (sp for sp in found if sp.phase == 'gas'), None
-            )
-            if target is None:
-                log.warning('  ✗ %s not found in pyglenn database!', py_name)
-                continue
-
+            target = audit_species(calc, py_name, 'gas')
             sid = target.id
             anchor = calc.calculate_properties(sid, 298.15).h_relative
             log.info('  ✓ ID: %d | MW: %s', sid, target.molecular_weight)
@@ -474,7 +471,7 @@ def refit_audit() -> list[dict[str, Any]]:
     with ThermochemicalCalculator() as calc:
         for composition in cases:
             mixture = Mixture(tuple(
-                (calc.get_available_species(n,exact_match=True)[0].id,x)
+                (audit_species(calc, n, 'gas').id,x)
                 for n,x in composition))
             for grid in ((300.,1500.), (300.,3000.), (300.,6000.), (300.,2000.,6000.)):
                 exact = calc._exact_mixture(mixture, grid)
@@ -545,7 +542,7 @@ def release_audit():
             refs = json.load(f)['species']
         bands = {}
         for name, ref in refs.items():
-            sid = calc.get_available_species(name,exact_match=True)[0].id
+            sid = audit_species(calc, name, ref['phase']).id
             lower,upper = db.get_temperature_bounds(sid)
             for block in ref['ranges']:
                 a,b = max(lower,block['Tmin']),min(upper,block['Tmax'])
@@ -566,7 +563,7 @@ def release_audit():
                     band = bands.setdefault(key,{'count':0,'max_abs':[0.,0.,0.]})
                     band['count'] += 1
                     band['max_abs'] = np.maximum(band['max_abs'],np.abs(actual)).tolist()
-        sid = calc.get_available_species('O2',exact_match=True)[0].id
+        sid = audit_species(calc, 'O2', 'gas').id
         v = np.array([100,1,.01,1e-5,1e-8,1e-11,1e-14,10,.01])
         model = CoefficientModel(np.outer(v,v)+np.diag(v*v),'synthetic',distribution='normal')
         uq = calc.uncertainty(sid,1000,model=model,

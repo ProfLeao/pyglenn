@@ -131,6 +131,15 @@ These requirements supplement D1–D5. See the
   diagnostics. Flag adaptive exhaustion without convergence. Distinguish
   sampling error from propagated uncertainty.
 
+## Species lookup in 0.6.2
+
+Both `get_available_species` and `find_species` append `case_sensitive`
+after `phase_detail`. Existing positional calls retain their meaning.
+The default search ignores case. With `case_sensitive=True`, exact
+searches compare the full name and substring searches look for literal
+text in the name or formula. Phase filters and the 20-result search
+limit apply in either mode.
+
 ## Seeded normal sampling in 0.6.1
 
 For fixed coefficient scales, the built-in normal sampler uses the principal

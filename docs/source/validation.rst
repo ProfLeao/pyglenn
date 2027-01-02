@@ -9,6 +9,40 @@ and compares the results with NIST Shomate data. The catalogs may share
 underlying measurements. Differences depend on both the species and the
 temperature.
 
+Species identification in 0.6.2
+================================
+
+The regression test reads each catalog record and searches again using
+its full name, capitalization and phase. Each search must return exactly
+one record with the original ID. Run
+``python -m pytest tests/test_species_lookup.py`` from the repository root.
+
+.. list-table:: Bundled catalog lookup results
+   :header-rows: 1
+
+   * - Phase
+     - Records checked
+     - Incorrect or ambiguous results
+   * - Gas
+     - 1,266
+     - 0
+   * - Liquid
+     - 296
+     - 0
+   * - Solid
+     - 473
+     - 0
+   * - Total
+     - 2,035
+     - 0
+
+Five gas-phase pairs share a name when case is ignored. They are
+CO and Co, CO+ and Co+, CS and Cs, CS2 and Cs2, and SN and Sn.
+The NIST comparisons require one case-sensitive name match in the
+reference phase (gas or condensed). For example, the CO comparison
+uses carbon monoxide even when the catalog also contains cobalt.
+An absent or ambiguous record stops the audit.
+
 Release verification for 0.6.0
 ==============================
 

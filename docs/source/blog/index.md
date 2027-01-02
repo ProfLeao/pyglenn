@@ -1,5 +1,19 @@
 # Blog
 
+(pyglenn-0.6.2)=
+## Selecting cobalt in pyglenn 0.6.2
+
+An exact search for `Co` in the gas phase returns two records by default.
+Carbon monoxide comes first. Taking the first record assigns its molecular
+weight of 28.0101 to cobalt, whose molecular weight is 58.9332.
+
+[Issue #11](https://github.com/ProfLeao/pyglenn/issues/11) documents the
+same ambiguity for `CO+` and `Co+`, `CS` and `Cs`, `CS2` and `Cs2`, and
+`SN` and `Sn`. In 0.6.2, pass `case_sensitive=True` with `exact_match=True`
+and the phase. The [usage guide](../usage.rst) shows how to require a
+single result. The regression test checks the ID of every record in
+the bundled catalog.
+
 (pyglenn-0.6.1)=
 ## pyglenn 0.6.1 and reproducible Monte Carlo sampling
 

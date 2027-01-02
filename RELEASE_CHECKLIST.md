@@ -50,6 +50,21 @@ python docs/audit/audit_code.py --gibbs
 python docs/audit/audit_code.py --refit
 ```
 
+## Checks for 0.6.2
+
+- [ ] Run `python -m pytest tests/test_species_lookup.py`. Confirm that
+  exact, case-sensitive searches by name and phase recover all 2,035 IDs.
+  Check that the default search still returns both CO and Co.
+- [ ] Run `python docs/audit/audit_code.py` and
+  `python docs/audit/error_budget.py` in a temporary checkout to avoid
+  replacing tracked reports. Check all seven comparison species and
+  18 error summaries. Confirm that CO resolves to carbon monoxide.
+- [ ] Confirm the package version in `CITATION.cff` and set the release
+  date in the changelog before tagging. Keep the Zenodo citation at 0.6.1
+  until a new edition of the paper appears.
+- [ ] Compare the wheel's catalog and input data with v0.6.1. Run the
+  notebook and distribution checks below for the new version.
+
 ## Checks for 0.6.1
 
 - [ ] Compare the installed version, Conda recipe, changelog and quick
