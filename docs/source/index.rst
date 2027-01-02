@@ -6,6 +6,10 @@ pyglenn computes :math:`C_p(T)`, :math:`H^\circ(T)`, and :math:`S^\circ(T)`
 from NASA-9 polynomial coefficients stored in a SQLite database, converted from
 FORTRAN ``thermo.inp`` files.
 
+Version 0.6.2 adds :ref:`case-sensitive species searches <pyglenn-0.6.2>`.
+Use ``exact_match=True, case_sensitive=True`` to distinguish cobalt
+(``Co``) from carbon monoxide (``CO``).
+
 Version 0.6.1 changes how the normal sampler transforms seeded draws.
 See the :ref:`0.6.1 release notes <pyglenn-0.6.1>` and the
 :doc:`oxygen example <examples/05_uncertainty_analysis>`.
@@ -49,7 +53,7 @@ The following example uses the bundled database.
 
    with ThermochemicalCalculator() as calc:
        result = calc.calculate_properties(
-           calc.get_available_species('CH4', exact_match=True)[0].id, 298.15
+           calc.get_available_species('CH4', exact_match=True, case_sensitive=True)[0].id, 298.15
        )
        print(f"Cp = {result.cp:.3f} J/mol·K")
        print(f"H° = {result.h_relative:.3f} J/mol")
@@ -77,8 +81,8 @@ Download the one-page quick reference:
 Citing
 ======
 
-For calculations with `pyglenn v0.6.1 <https://github.com/ProfLeao/pyglenn/tree/v0.6.1>`_,
-cite the `paper on Zenodo <https://doi.org/10.5281/zenodo.25869959>`_.
+Cite the `paper on Zenodo <https://doi.org/10.5281/zenodo.25869959>`_ for
+`pyglenn v0.6.1 <https://github.com/ProfLeao/pyglenn/tree/v0.6.1>`_.
 The DOI identifies the deposited PDF. Report the software version you
 ran and the source of any custom database. For an unreleased checkout,
 include the Git commit.

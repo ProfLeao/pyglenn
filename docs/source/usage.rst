@@ -50,6 +50,31 @@ Valid reference-only reactants without polynomial intervals are skipped.
 The build command leaves Shomate ranges and historical summaries to the
 separate population step.
 
+Selecting a species by name
+===========================
+
+By default, an exact search for ``Co`` matches both ``CO`` (carbon monoxide)
+and ``Co`` (cobalt). Both are gases in the catalog. Selecting the first
+result can give you a molecular weight of 28.0101 instead of 58.9332.
+
+.. code-block:: python
+
+   from pyglenn import ThermochemicalCalculator
+
+   with ThermochemicalCalculator() as calc:
+       (cobalt,) = calc.get_available_species(
+           'Co', exact_match=True, case_sensitive=True, phase_detail='gas'
+       )
+       assert cobalt.name == 'Co'
+
+Since 0.6.2, ``case_sensitive=True`` preserves capitalization in both
+search modes. With ``exact_match=True``, the full name must match.
+Otherwise the calculator looks for a literal substring in the name or
+formula. For example, a search for ``Co`` also finds ``Co+``. A filtered
+search returns up to 20 records, with full name matches first, or an
+empty list if nothing matches. Unpacking a single record as above raises
+``ValueError`` if the result count differs from one.
+
 Using the Calculator
 ====================
 
@@ -60,7 +85,7 @@ The Python calculator selects the bundled database when called without a path.
    from pyglenn import ThermochemicalCalculator
 
    with ThermochemicalCalculator() as calc:
-       species = calc.get_available_species('CH4', exact_match=True)
+       species = calc.get_available_species('CH4', exact_match=True, case_sensitive=True)
        result = calc.calculate_properties(species[0].id, 500.0)
        print(f"Cp  = {result.cp:.3f} J/(mol·K)")
        print(f"H°  = {result.h_relative:.3f} J/mol")
@@ -84,7 +109,7 @@ the species domain.
    from pyglenn import ThermochemicalCalculator
 
    with ThermochemicalCalculator() as calc:
-       sid = calc.get_available_species('CH4', exact_match=True)[0].id
+       sid = calc.get_available_species('CH4', exact_match=True, case_sensitive=True)[0].id
 
        h_total    = calc.calculate_properties(sid, 1000.0).h_relative
        h_sensible = calc.h_sensible_to(sid, 1000.0)          # H(1000) − H(298.15)
@@ -103,7 +128,7 @@ Analytical Derivatives
    from pyglenn import ThermochemicalCalculator
 
    with ThermochemicalCalculator() as calc:
-       sid = calc.get_available_species('O2', exact_match=True)[0].id
+       sid = calc.get_available_species('O2', exact_match=True, case_sensitive=True)[0].id
 
        dcp_dt = calc.dcp_dt(sid, 1000.0)   # dCp/dT in J/(mol·K²)
        gamma  = calc.gamma(sid, 1000.0)    # Cp/Cv (ideal gas)
@@ -117,7 +142,7 @@ Reference differences and fixed-temperature uncertainty
    from pyglenn import CoefficientModel, MonteCarloConfig, ThermochemicalCalculator
 
    with ThermochemicalCalculator() as calc:
-       sid = calc.get_available_species('CH4', exact_match=True)[0].id
+       sid = calc.get_available_species('CH4', exact_match=True, case_sensitive=True)[0].id
        d = calc.discrepancy(sid, 1000.0)
        print(d.delta_cp if d.status == 'available' else d.reason)
        print(calc.uncertainty(sid, 1000.0, model=None).reason)
@@ -217,8 +242,8 @@ mixtures), compose per-species properties with :class:`~pyglenn.Mixture`:
    from pyglenn import Mixture, ThermochemicalCalculator
 
    with ThermochemicalCalculator() as calc:
-       n2 = calc.get_available_species('N2', exact_match=True)[0]
-       o2 = calc.get_available_species('O2', exact_match=True)[0]
+       n2 = calc.get_available_species('N2', exact_match=True, case_sensitive=True)[0]
+       o2 = calc.get_available_species('O2', exact_match=True, case_sensitive=True)[0]
 
        air = Mixture(((n2.id, 0.79), (o2.id, 0.21)))  # mole fractions
        air.validate()                                  # raises CompositionError for invalid input
@@ -252,8 +277,8 @@ Equivalent coefficients for fixed compositions
    from pyglenn import Mixture, ThermochemicalCalculator
 
    with ThermochemicalCalculator() as calc:
-       n2 = calc.get_available_species("N2", exact_match=True)[0]
-       o2 = calc.get_available_species("O2", exact_match=True)[0]
+       n2 = calc.get_available_species("N2", exact_match=True, case_sensitive=True)[0]
+       o2 = calc.get_available_species("O2", exact_match=True, case_sensitive=True)[0]
        gas = Mixture(((n2.id, 0.79), (o2.id, 0.21)))
        exact = calc.mixture_coefficients(gas)
        budgets = {
@@ -333,7 +358,7 @@ expects a dictionary.
    from pyglenn import ThermochemicalCalculator
 
    with ThermochemicalCalculator() as calc:
-       sid = calc.get_available_species('CO2', exact_match=True)[0].id
+       sid = calc.get_available_species('CO2', exact_match=True, case_sensitive=True)[0].id
        props = calc.calculate_properties(sid, 500.0)
        print(props.cp, asdict(props)['cp'])
 

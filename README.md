@@ -85,7 +85,7 @@ calc = ThermochemicalCalculator()
 calc.connect()
 
 # Find O2 (exact match)
-species = calc.get_available_species('O2', exact_match=True)
+species = calc.get_available_species('O2', exact_match=True, case_sensitive=True)
 o2 = species[0]
 
 # Calculate properties at 1000 K
@@ -97,14 +97,26 @@ print(f"S° = {props.s:.3f} J/(mol·K)")
 calc.close()
 ```
 
-Or use the context manager for automatic cleanup:
+By default, even an exact search for `Co` returns both carbon monoxide
+(`CO`) and cobalt (`Co`). In pyglenn 0.6.2 and later, use both flags
+and specify the phase when you need one record. Unpacking the result
+raises `ValueError` if the search finds zero or multiple records.
+
+```python
+with ThermochemicalCalculator() as calc:
+    (cobalt,) = calc.get_available_species(
+        'Co', exact_match=True, case_sensitive=True, phase_detail='gas'
+    )
+    print(cobalt.name, cobalt.molecular_weight)  # Co 58.9332
+```
+
+The context manager closes the database after each calculation.
 
 ```python
 from pyglenn import ThermochemicalCalculator
 
 with ThermochemicalCalculator() as calc:
-    # exact_match=True guarantees the correct species (case-insensitive)
-    species = calc.get_available_species('CH4', exact_match=True)
+    species = calc.get_available_species('CH4', exact_match=True, case_sensitive=True)
     props = calc.calculate_properties(species[0].id, 500.0)
     print(f"Cp = {props.cp:.2f} J/(mol·K)")
 ```
@@ -118,8 +130,8 @@ molar and mass basis:
 from pyglenn import Mixture, ThermochemicalCalculator
 
 with ThermochemicalCalculator() as calc:
-    n2 = calc.get_available_species('N2', exact_match=True)[0]
-    o2 = calc.get_available_species('O2', exact_match=True)[0]
+    n2 = calc.get_available_species('N2', exact_match=True, case_sensitive=True)[0]
+    o2 = calc.get_available_species('O2', exact_match=True, case_sensitive=True)[0]
 
     air = Mixture(((n2.id, 0.79), (o2.id, 0.21)))  # mole fractions
     mix = calc.mixture_properties(air, 1000.0)
@@ -179,8 +191,8 @@ connection. Missing or unusable metadata triggers the `R_UNIVERSAL` fallback.
 
 ## Citing
 
-For calculations with [pyglenn v0.6.1](https://github.com/ProfLeao/pyglenn/tree/v0.6.1),
-cite the [paper on Zenodo](https://doi.org/10.5281/zenodo.25869959).
+Cite the [paper on Zenodo](https://doi.org/10.5281/zenodo.25869959) for
+[pyglenn v0.6.1](https://github.com/ProfLeao/pyglenn/tree/v0.6.1).
 The DOI identifies the deposited PDF. Report the software version you
 ran and the source of any custom database. For an unreleased checkout,
 include the Git commit.
