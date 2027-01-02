@@ -27,6 +27,11 @@ from typing import Any
 
 from pyglenn import ThermochemicalCalculator
 
+if __name__ == '__main__' and not __package__:
+    from species_lookup import audit_species
+else:
+    from docs.audit.species_lookup import audit_species
+
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 REFERENCE_FILE = os.path.join(SCRIPT_DIR, 'shomate_reference.json')
 OUTPUT_FILE = os.path.join(SCRIPT_DIR, 'species_error.csv')
@@ -113,12 +118,7 @@ def collect() -> list[dict[str, Any]]:
         for name in sorted(reference['species']):
             nist = reference['species'][name]
 
-            found = calc.get_available_species(name, exact_match=True)
-            target = next((sp for sp in found if sp.phase == nist['phase']), None)
-            if target is None:
-                print(f'  ! {name} (phase={nist["phase"]}) not found in pyglenn')
-                continue
-            sid = target.id
+            sid = audit_species(calc, name, nist['phase']).id
 
             bounds = calc.db.get_temperature_bounds(sid)
             if bounds is None:
